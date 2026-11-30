@@ -889,7 +889,7 @@ git push -u origin feature/deals-contact-roles
 
 ## 20. Contributors / contact
 
-- Project owner: TODO
-- Developers: TODO
-- Zoho CRM admin: TODO
-- Support contact: TODO (e.g. support@example.com)
+- Project owner: Bikash Gupta
+- Developers: Abhijay and Bikash
+- Zoho CRM admin: Abhijay
+- Support contact: gbikash5750@gmail.com
