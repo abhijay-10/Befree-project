@@ -1,19 +1,19 @@
 /* Deals Pipeline funnel card (Admin Overview). Uses the admin's own variables; every class starts with df-. */
 .df-card { border-radius: 16px; }
 .df-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.df-period { height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.df-period { height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: #fff; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
 .df-main { position: relative; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 32px; align-items: center; }
 .df-shape { display: flex; justify-content: center; }
 .df-svg { width: 100%; max-width: 380px; height: auto; overflow: visible; filter: drop-shadow(0 6px 10px rgba(40, 40, 90, .10)); }
-.df-count { fill: #fff; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, .12); stroke-width: 2px; }
+.df-count { fill: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; pointer-events: none; paint-order: stroke; stroke: rgba(0, 0, 0, .12); stroke-width: 2px; }
 .df-seg { cursor: pointer; transform-box: fill-box; transform-origin: center top; transition: opacity .2s, transform .2s; animation: df-grow .4s cubic-bezier(.2, .7, .3, 1) backwards; }
 @keyframes df-grow { from { opacity: 0; transform: scale(.7, .4); } }
 .df-legend { list-style: none; margin: 0; padding: 0; }
 .df-legend li { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 9px 10px; border-radius: 10px; cursor: pointer; transition: opacity .2s, background-color .2s; }
 .df-legend li + li { border-top: 1px solid var(--border); }
 .df-legend i { width: 10px; height: 10px; border-radius: 50%; }
-.df-legend span { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.df-legend b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.df-legend span { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-legend b { font-size: 14px; font-variant-numeric: tabular-nums; }
 .df-main.has-focus .df-seg, .df-main.has-focus .df-legend li { opacity: .4; }
 .df-main.has-focus .df-seg.is-on { opacity: 1; transform: scale(1.03); }
 .df-main.has-focus .df-legend li.is-on { opacity: 1; background: #f4f6fc; }

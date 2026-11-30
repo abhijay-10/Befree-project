@@ -19,14 +19,14 @@
 .rf-stat-top { display: flex; align-items: center; gap: 10px; }
 .rf-stat-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--c); color: #fff; box-shadow: 0 6px 12px -6px var(--c); }
 .rf-stat-icon svg { width: 16px; height: 16px; }
-.rf-stat-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
-.rf-value { margin-top: 8px; font-size: 28px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--c) 72%, #0f172a); }
-.rf-trend .rf-value { font-size: 24px; }
+.rf-stat-label { font-size: var(--fs-card-title); font-weight: 500; text-transform: none; letter-spacing: normal; color: #64748b; }
+.rf-value { margin-top: 8px; font-size: var(--fs-kpi-number); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; color: color-mix(in srgb, var(--c) 72%, #0f172a); }
+.rf-trend .rf-value { font-size: var(--fs-kpi-number); }
 .rf-sub { margin-top: auto; color: #64748b; font-size: 12px; }
 
 /* Chart: won bars, forecast bars, dashed trend line */
 .rf-chart { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
-.rf-axis { display: flex; flex-direction: column; justify-content: space-between; padding: 44px 0 26px; color: #94a3b8; font: 11px ui-monospace, "Cascadia Mono", Consolas, monospace; text-align: right; }
+.rf-axis { display: flex; flex-direction: column; justify-content: space-between; padding: 44px 0 26px; color: #94a3b8; font: 11px var(--font); text-align: right; }
 .rf-plot { position: relative; display: flex; height: 268px; padding-top: 22px; }
 .rf-col { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; min-width: 0; padding: 0 4px; cursor: default; }
 .rf-col.is-forecast { background: linear-gradient(180deg, transparent, rgba(139, 92, 246, .05)); }
@@ -46,7 +46,7 @@
 .rf-dot.is-predicted { width: 13px; height: 13px; margin: 0 0 -6.5px -6.5px; background: #f59e0b; box-shadow: 0 0 0 4px rgba(245, 158, 11, .2); }
 .rf-line { position: absolute; left: 0; right: 0; top: 44px; height: calc(100% - 44px - 22px); width: 100%; z-index: 1; overflow: visible; pointer-events: none; animation: rf-reveal 1s ease-out .3s backwards; }
 .rf-line polyline { fill: none; stroke: #f59e0b; stroke-width: 2.25; stroke-dasharray: 6 5; vector-effect: non-scaling-stroke; }
-.rf-future-tag { position: absolute; top: 0; transform: translateX(6px); padding: 1px 8px; border-radius: 99px; background: rgba(139, 92, 246, .12); color: #6d28d9; font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
+.rf-future-tag { position: absolute; top: 0; transform: translateX(6px); padding: 1px 8px; border-radius: 99px; background: rgba(139, 92, 246, .12); color: #6d28d9; font-size: var(--fs-badge); font-weight: 500; letter-spacing: .02em; text-transform: uppercase; }
 .rf-tip { position: absolute; z-index: 3; top: 44px; transform: translateX(-50%); min-width: 190px; padding: 8px 11px; border-radius: 10px; background: #0f172a; color: #fff; font-size: 12px; pointer-events: none; box-shadow: 0 12px 28px -12px rgba(15, 23, 42, .6); }
 .rf-tip[hidden] { display: none; }
 .rf-tip b { display: block; margin-bottom: 3px; }
