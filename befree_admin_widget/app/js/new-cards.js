@@ -224,7 +224,7 @@ window.Cards = (function () {
 
   /* ---------- 2. At-risk deals ---------- */
 
-  const RISK_COLUMNS = ["Deal", "Account", "Owner", "Value", "Stage", "Risk reason", "Days idle", "Close date"];
+  const RISK_COLUMNS = ["Deal", "Account", "Owner", "Value", "Stage", "Risk reason", "Close date"];
 
   function openDeal(id) {
     if (id && App.isEmbedded) ZOHO.CRM.UI.Record.open({ Entity: "Deals", RecordID: id }); // no record to open outside CRM
@@ -304,7 +304,7 @@ window.Cards = (function () {
         const reason = App.pill(r.label, r.type);
         reason.title = r.detail;
         [el("span", "ov-deal-name", d.name), d.account || "—", d.owner || "—", App.formatINRFull(d.amount),
-         App.pill(d.stage, "blue"), reason, r.idle === null ? "—" : String(r.idle), d.close || "—"].forEach(function (content) {
+         App.pill(d.stage, "blue"), reason, d.close || "—"].forEach(function (content) {
           const td = el("td");
           td.append(content);
           tr.appendChild(td);
