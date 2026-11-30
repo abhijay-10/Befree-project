@@ -27,6 +27,12 @@
     // false: only the meeting outcome Accepted does (Befree rule R4).
     acceptOnInvite: true,
     inviteNote: 'Meeting invitation sent', // title of the note kept on the lead
+    // CRM sender of the invitation ('' = the signed-in user's CRM email address)
+    inviteFrom: '',
+    // Backup mail server (server/index.js, POST /api/send-invitation), used when CRM refuses or fails to send,
+    // e.g. 'https://mail.yourdomain.com/api/send-invitation'. '' = the local zet server the widget was loaded from
+    // (https://127.0.0.1:5000) while testing; inside CRM with '' there is no backup.
+    mailFallbackUrl: '',
     // functionName: CRM function that converts the lead (see crm_functions/lead_convert_to_deal.dg)
     convert: { functionName: 'lead_convert_to_deal' },
     // Duplicate alert: these email domains do not identify a company

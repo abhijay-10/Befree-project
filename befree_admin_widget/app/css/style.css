@@ -916,3 +916,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   --fs-badge: 11px;
 }
 b, strong, th { font-weight: 600; }
+
+/* Light y-axis of the grouped-bar charts (Deals won vs lost): muted labels on the dashed gridlines */
+.ov-chart-axis { display: flex; flex: none; flex-direction: column; padding-right: 8px; }
+.ov-chart-scale { position: relative; flex: 1; }
+.ov-chart-scale > span { position: absolute; right: 0; transform: translateY(-50%); color: var(--muted); font-size: 12px; line-height: 1; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ov-chart-scale > .ov-chart-sizer { position: static; display: block; height: 0; overflow: hidden; visibility: hidden; transform: none; }
+.ov-chart-axis .ov-chart-month { visibility: hidden; }
+.pz-wonlost .ov-chart-scale > span { color: #8a93a6; }

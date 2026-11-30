@@ -28,7 +28,7 @@ svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; s
 @keyframes sweep { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* Ledger */
-#rail { flex: 0 0 280px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--rule-dark); }
+#rail { flex: 0 0 350px; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; background: var(--card); border-right: 1px solid var(--rule-dark); }
 .rail-top { flex: none; padding: 20px 18px 16px; background: var(--soft); border-bottom: 1px solid var(--rule-dark); }
 .rail-top p { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; font: 600 var(--fs-section-title)/1 var(--num); letter-spacing: normal; }
 #count { font: 400 14px/1 var(--num); font-variant-numeric: tabular-nums; color: var(--mute); }
@@ -160,9 +160,6 @@ h2 svg { color: var(--teal); }
 .svc-head p { margin: 0; font-variant-numeric: tabular-nums; }
 
 /* Side column: one sheet of ruled lists */
-.cols > .stack:last-child { gap: 0; background: var(--card); border: 1px solid var(--rule-dark); border-radius: var(--r); box-shadow: var(--lift); }
-.cols > .stack:last-child > section { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.cols > .stack:last-child > section + section { border-top: 1px solid var(--rule-dark); }
 
 /* Qualification */
 .meter { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-bottom: 6px; }
@@ -394,7 +391,6 @@ button.primary:hover:not(:disabled) { background: var(--dgrad); filter: brightne
 /* ---------- Body cards ---------- */
 section { border-color: var(--rule-dark); box-shadow: var(--lift); }
 .cols section, .cols > .stack:last-child { animation: rise .45s cubic-bezier(.2, .7, .3, 1) backwards .2s; }
-.cols > .stack:last-child { box-shadow: var(--lift); }
 h2 svg { color: var(--teal); }
 .meter i.done { background: linear-gradient(90deg, #0d9488, #0891b2); border-color: transparent; }
 .gate.steps li::before { background: var(--dgrad); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -551,12 +547,6 @@ button.primary:hover:not(:disabled) { background: #0b5550; border-color: #0b5550
 @media (max-width: 720px) { .skel { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .skel i { animation: none; } }
 
-/* ---------- Deal owner, at the bottom of the page ---------- */
-.owner-foot { display: flex; align-items: center; gap: 12px; margin-top: 24px; padding: 14px 20px; background: var(--card); border: 1px solid var(--rule-dark); border-radius: var(--r); box-shadow: var(--lift); }
-.owner-foot .face { --h: 228; flex: none; }
-.owner-foot > span:last-child { display: grid; gap: 2px; min-width: 0; }
-.owner-foot small { color: var(--mute); font-size: var(--fs-label); font-weight: 500; text-transform: none; letter-spacing: normal; }
-.owner-foot b { font-family: var(--head); overflow-wrap: anywhere; }
 
 /* ---------- Bigger company name; two items left in the header strip ---------- */
 h1 { font-size: var(--fs-page-title); line-height: 1.12; }
@@ -591,3 +581,9 @@ b, strong, th { font-weight: 600; }
 /* ---------- Deal names start each word with a capital ("tech monks" shows as "Tech Monks"); CRM data is unchanged ---------- */
 h1, .txt b { text-transform: capitalize; }
 h1 .pill { text-transform: none; }
+
+/* Header company name: larger (22px to 28px), crisp, at most 2 lines then an ellipsis. A title with a status badge
+   (Won / Lost / Email opted out) wraps fully instead, so the badge is never cut off. Phones keep the page-title size. */
+h1 { font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+h1:has(.pill) { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+@media (max-width: 720px) { h1 { font-size: var(--fs-page-title); } }

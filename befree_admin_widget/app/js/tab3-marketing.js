@@ -8,7 +8,7 @@
   const pct = function (a, b) { return b ? a / b * 100 : null; };
   const ratioText = function (v) { return v === null || v === undefined ? "—" : v.toFixed(1) + "x"; };
   const STATUS_TYPES = { Active: "green", Paused: "grey", Ended: "blue" };
-  const FROM_DEALS = "Deals · Lead Source, Stage, Closing Date";
+  const FROM_DEALS = "Deals · Lead Source, Stage, Won Date";
   const FROM_LEADS = "Leads · Lead Source, Created Time";
 
   // Each switch card keeps its own choice.
@@ -94,7 +94,7 @@
       }
       const card = kpi(Object.assign({}, base, {
         value: App.formatINR(value),
-        sub: "Won deals, closing date in " + App.periodText(state.range),
+        sub: "Won deals, won date in " + App.periodText(state.range),
         subNode: split,
         delta: o === "won" ? deltaWon : undefined,
         toggle: App.optionSwitch(o, function (next) { choice[field] = next; draw(); }, true)

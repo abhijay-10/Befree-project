@@ -200,7 +200,7 @@
     });
   }
 
-  /* ---------- Revenue trend chart: thicker line, last point with a pulsing ring, hover guide line ---------- */
+  /* ---------- Revenue trend chart: thicker line, a dot on each point (the last one with a pulsing ring), hover guide line ---------- */
   if (window.Chart && Chart.register) {
     Chart.register({
       id: "pzRevenue",
@@ -209,7 +209,7 @@
         const ds = chart.data.datasets[0];
         if (!ds) return;
         ds.borderWidth = 3;
-        ds.pointRadius = function (c) { return c.dataIndex === c.dataset.data.length - 1 ? 5 : 0; };
+        ds.pointRadius = function (c) { return c.dataIndex === c.dataset.data.length - 1 ? 5 : 3; }; // a dot on every point, the latest larger
         ds.pointHoverRadius = 6;
         chart.options.animation = quiet() ? false : { duration: 900, easing: "easeOutCubic" };
       },

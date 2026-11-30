@@ -649,3 +649,15 @@ b, strong, th { font-weight: 600; }
   .journey li:first-child + li::before { left: calc(18px - 100%); right: 50%; width: auto; }
   .journey li:last-child::before { left: -50%; right: 18px; width: auto; }
 }
+
+/* Lead details (right column) starts level with the Activity card, below the tab row: the tab row's own height
+   (4px padding and a button with 1px border, 7px padding and one line of text, top and bottom) plus its 12px gap. */
+@media (min-width: 721px) {
+  .cols > .stack:last-child { margin-top: calc(2 * 4px + 2 * 1px + 2 * 7px + 1lh + 12px); }
+}
+
+/* Header company name: larger (22px to 28px), crisp, at most 2 lines then an ellipsis. A title with a status badge
+   (Won / Lost / Email opted out) wraps fully instead, so the badge is never cut off. Phones keep the page-title size. */
+h1 { font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+h1:has(.pill) { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+@media (max-width: 720px) { h1 { font-size: var(--fs-page-title); } }

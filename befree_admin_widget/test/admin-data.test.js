@@ -253,17 +253,27 @@ test('ROI: same period for revenue and spend; no spend is "not available" (null)
   assert.equal(view(rows, 'US', 'all', { campaigns: [campaign(250, day(-2)), campaign(750, null)] }).marketingKpis.roi, 1);
 });
 
-test('multi-service deals: service amount fields are used only when they add up to Amount', () => {
+test('multi-service deals: service amounts are used whenever any is set (their sum, as on the deal page)', () => {
   const services = ['Accounting Services', 'Payroll Services'];
   const fits = T.toDeal(won({ Amount: 1000, Services_List: services, Accounting_Services_Amount: 700, Payroll_Services_Amount: 300 }));
   assert.deepEqual(Array.from(fits.parts), [700, 300]);
+  assert.equal(fits.amount, 1000);
   assert.equal(fits.serviceMismatch, false);
+  // Not adding up to Amount: the deal counts as the sum of its service amounts, and is named in the banner
   const off = T.toDeal(won({ Amount: 1000, Services_List: services, Accounting_Services_Amount: 700, Payroll_Services_Amount: 200 }));
-  assert.deepEqual(Array.from(off.parts), [500, 500]);
+  assert.deepEqual(Array.from(off.parts), [700, 200]);
+  assert.equal(off.amount, 900);
+  assert.equal(off.crmAmount, 1000);
   assert.equal(off.serviceMismatch, true);
+  // Only some set: an empty one counts as ₹0, as on the deal page
   const partly = T.toDeal(won({ Amount: 1000, Services_List: services, Accounting_Services_Amount: 1000 }));
-  assert.deepEqual(Array.from(partly.parts), [500, 500]);
-  assert.equal(partly.serviceMismatch, true);
+  assert.deepEqual(Array.from(partly.parts), [1000, 0]);
+  assert.equal(partly.amount, 1000);
+  assert.equal(partly.serviceMismatch, false);
+  // None set: Amount split equally
+  const none = T.toDeal(won({ Amount: 1000, Services_List: services }));
+  assert.deepEqual(Array.from(none.parts), [500, 500]);
+  assert.equal(none.serviceMismatch, false);
   // Converted: the parts still add up exactly to the converted amount.
   const usd = T.toDeal(won({ Amount: 100, Currency: 'USD', Exchange_Rate: 0.012, Services_List: services.concat('Tax Services'),
     Accounting_Services_Amount: 33.33, Payroll_Services_Amount: 33.33, Tax_Services_Amount: 33.34 }));
@@ -309,10 +319,10 @@ test('Overview follows the header date range: chart slots add up to the period f
     assert.equal(country, total('won'), range + ': country won = won bars');
     assert.equal(d.periodFrom ? d.periodFrom.getTime() : null, T.periodStart(range) ? T.periodStart(range).getTime() : null);
   });
-  // Slot sizes: 7 × 1 day, 6 × 5 days, 6 × 15 days; All time starts in the year of the first record
+  // Slot sizes: 7 days, 5 weeks (4 full + 2 days), 3 or 4 months for 90 days; All time: years when over 24 months
   assert.equal(T.periodSlots('7d').length, 7);
-  assert.equal(T.periodSlots('30d').length, 6);
-  assert.equal(T.periodSlots('90d').length, 6);
+  assert.equal(T.periodSlots('30d').length, 5);
+  assert.ok([3, 4].includes(T.periodSlots('90d').length));
   assert.equal(T.periodSlots('all', new Date(now.getFullYear() - 2, 5, 1)).length, 3);
   const all = view(rows, 'ALL', 'all', { leads });
   assert.equal(all.periodBars[0].label, String(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 900).getFullYear()));
@@ -373,4 +383,86 @@ test('revenue forecast: open deals past their Closing Date still count, and the 
   const later = view(rows, 'ALL', { range: 'custom', from: day(100), to: day(130) }).revenueForecast;
   assert.equal(later.next.count, 1);
   assert.equal(later.overdue.counted, false);
+});
+
+/* ---------- Shared rules: amount in ₹, won date, period buckets ---------- */
+
+test('getDealAmountINR: ₹ from Amount ÷ Exchange_Rate; no rate = not added; service amounts converted too', () => {
+  const keys = ['accounting', 'payroll'];
+  assert.equal(Data.getDealAmountINR({ Amount: 125000 }, keys).amount, 125000);                          // ₹ deal, no currency
+  const aud = Data.getDealAmountINR({ Amount: 100000, Currency: 'AUD', Exchange_Rate: 0.018 }, keys);    // 1 ₹ = 0.018 AUD
+  assert.equal(aud.amount, 5555555.56);
+  assert.equal(aud.unconverted, false);
+  const noRate = Data.getDealAmountINR({ Amount: 100000, Currency: 'AUD' }, keys);
+  assert.equal(noRate.amount, 0);
+  assert.equal(noRate.unconverted, true);
+  const svc = Data.getDealAmountINR({ Amount: 1000, Currency: 'USD', Exchange_Rate: 0.0125, Accounting_Services_Amount: 600, Payroll_Services_Amount: 300 }, keys);
+  assert.deepEqual(Array.from(svc.parts), [48000, 24000]);
+  assert.equal(svc.amount, 72000);
+  assert.equal(svc.crmAmount, 80000);
+  assert.equal(svc.serviceMismatch, true);
+  // every card reads the same number: a toDeal amount is exactly the helper's amount
+  assert.equal(T.toDeal(won({ Amount: 100000, Currency: 'AUD', Exchange_Rate: 0.018 })).amount, 5555555.56);
+});
+
+test('getWonDate: Won_Date / Lost_Date first, else Closing Date; never after today; open deals have none', () => {
+  const today = day(0);
+  const plain = x => Object.assign({}, x);
+  assert.deepEqual(plain(Data.getWonDate({ Won_Date: day(-3) }, 'confirmed', day(-20), today)), { date: day(-3), source: 'Won_Date' });
+  assert.deepEqual(plain(Data.getWonDate({ Won_Date: day(-3) + 'T18:40:00+05:30' }, 'confirmed', day(-20), today)), { date: day(-3), source: 'Won_Date' });
+  assert.deepEqual(plain(Data.getWonDate({}, 'confirmed', day(-20), today)), { date: day(-20), source: 'Closing_Date' });
+  assert.deepEqual(plain(Data.getWonDate({ Lost_Date: day(-5), Won_Date: day(-1) }, 'lost', day(-20), today)), { date: day(-5), source: 'Lost_Date' });
+  assert.equal(Data.getWonDate({}, 'confirmed', day(30), today).date, today);   // future Closing Date: won by today
+  assert.equal(Data.getWonDate({}, 'unconfirmed', day(-2), today).date, null);
+  assert.equal(Data.getWonDate({}, 'confirmed', '', today).date, null);
+  // A deal won this week with an old Closing Date lands in this week, not in the old month
+  const d = T.toDeal(won({ Amount: 700, Closing_Date: day(-200), Won_Date: day(-2) }));
+  assert.equal(d.closedOn, day(-2));
+  assert.equal(d.closedOnSource, 'Won_Date');
+  const v = view([won({ Amount: 700, Closing_Date: day(-200), Won_Date: day(-2) })], 'ALL', '7d');
+  assert.equal(v.kpis.confirmedAmount, 700);
+  assert.equal(v.periodBars.reduce((t, b) => t + b.revenue, 0), 700);
+});
+
+test('period buckets: 7 days = days, 30 days = weeks ending today, 90 days = months; in order, no gaps', () => {
+  const at = new Date(2026, 10, 30, 15, 0); // Mon 30 Nov 2026, afternoon
+  const span = s => s.map(x => [x.from && T.localDay(x.from), x.to && T.localDay(x.to), x.label]);
+  const seven = T.periodSlots('7d', null, at);
+  assert.deepEqual(seven.map(s => s.label), ['24 Nov', '25 Nov', '26 Nov', '27 Nov', '28 Nov', '29 Nov', '30 Nov']);
+  const thirty = T.periodSlots('30d', null, at);
+  assert.deepEqual(span(thirty), [
+    ['2026-11-01', '2026-11-03', '1–2 Nov'], ['2026-11-03', '2026-11-10', '3–9 Nov'], ['2026-11-10', '2026-11-17', '10–16 Nov'],
+    ['2026-11-17', '2026-11-24', '17–23 Nov'], ['2026-11-24', null, '24–30 Nov']]);
+  const ninety = T.periodSlots('90d', null, at);
+  assert.deepEqual(ninety.map(s => s.label), ['Sep', 'Oct', 'Nov']);
+  assert.equal(T.localDay(ninety[0].from), '2026-09-02'); // the first month starts with the period
+  // Across a month end: "27 Oct–2 Nov"
+  assert.equal(T.periodSlots('30d', null, new Date(2026, 10, 2)).slice(-1)[0].label, '27 Oct–2 Nov');
+  // Contiguous: each bucket starts where the last ended
+  [seven, thirty, ninety].forEach(s => s.slice(1).forEach((x, i) => assert.equal(x.from.getTime(), s[i].to.getTime())));
+});
+
+test('buckets sum revenue and count deals; empty buckets are 0; a won deal lands in its week', () => {
+  const rows = [won({ Amount: 300, Closing_Date: day(0) }), won({ Amount: 200, Closing_Date: day(0) }),
+    won({ Amount: 700, Closing_Date: day(-9) }), row({ Stage: 'Closed Lost', Amount: 50, Closing_Date: day(-1) })];
+  const v = view(rows, 'ALL', '30d');
+  const last = v.periodBars[v.periodBars.length - 1];
+  assert.equal(last.revenue, 500);        // summed, not averaged or last value
+  assert.equal(last.won, 2);
+  assert.equal(last.lost, 1);
+  assert.equal(last.lostValue, 50);
+  assert.equal(v.periodBars[v.periodBars.length - 2].revenue, 700);
+  assert.ok(v.periodBars.slice(0, -2).every(b => b.revenue === 0 && b.won === 0)); // empty weeks are 0
+});
+
+test('the window rolls with today: 30 Nov → 1 Dec moves every bucket on by one day', () => {
+  const nov30 = new Date(2026, 10, 30, 23, 59), dec1 = new Date(2026, 11, 1, 0, 1);
+  const last = (range, at) => T.periodSlots(range, null, at).slice(-1)[0];
+  assert.equal(last('7d', nov30).label, '30 Nov');
+  assert.equal(last('7d', dec1).label, '1 Dec');
+  assert.equal(T.periodSlots('7d', null, dec1)[0].label, '25 Nov');             // today−6
+  assert.equal(last('30d', nov30).label, '24–30 Nov');
+  assert.equal(last('30d', dec1).label, '25 Nov–1 Dec');
+  assert.equal(T.localDay(T.periodSlots('30d', null, dec1)[0].from), '2026-11-02'); // today−29
+  assert.deepEqual(T.periodSlots('90d', null, dec1).map(s => s.label), ['Sep', 'Oct', 'Nov', 'Dec']);
 });

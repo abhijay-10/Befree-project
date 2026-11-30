@@ -13,6 +13,9 @@ var https = require('https');
 var chalk = require('chalk');
 
 process.env.PWD = process.env.PWD || process.cwd();
+// SMTP settings for the backup mail server: environment variables, or a .env file next to package.json (never committed)
+var envFile = path.join(__dirname, "..", ".env");
+if (typeof process.loadEnvFile === "function" && fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 
 var expressApp = express();
@@ -29,6 +32,9 @@ expressApp.use('/', function (req, res, next) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   next();
 });
+
+// Backup mail server for the Leads widget's meeting invitation (POST /api/send-invitation)
+require('./send-invitation')(expressApp);
 
 expressApp.get('/plugin-manifest.json', function (req, res) {
   res.sendfile('plugin-manifest.json');

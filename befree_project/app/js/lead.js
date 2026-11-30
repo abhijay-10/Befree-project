@@ -116,13 +116,7 @@
         : `<input name="${f.key}" type="${f.type}" value="${esc(v)}" ${f.type === 'number' ? 'min="0" step="any"' : 'maxlength="255"'} ${req}>`;
       return `<label>${esc(f.label)}${input}</label>`;
     };
-    let owner = '';
-    if (R.can(V.user, 'owner') && ui.users) {
-      const now = V.account.ownerId || V.account.owner, list = ui.users.some(u => u.id === now) ? ui.users : [{ id: now, name: V.account.owner }].concat(ui.users);
-      const pick = 'owner' in d ? d.owner : now;
-      owner = `<label>Owner<select name="owner">${list.map(u => `<option value="${esc(u.id)}" ${u.id === pick ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>`;
-    }
-    return `<form data-form="edit"><div class="fields">${V.editable.map(field).join('')}${owner}</div><div class="row end"><button class="primary">Save changes</button><button type="button" data-do="cancelEdit">Cancel</button></div></form>`;
+    return `<form data-form="edit"><div class="fields">${V.editable.map(field).join('')}</div><div class="row end"><button class="primary">Save changes</button><button type="button" data-do="cancelEdit">Cancel</button></div></form>`;
   }
   function tabBar() {
     if (!V.notes) return '';
@@ -268,10 +262,6 @@
     return block('Touch timeline', all.length ? '<ul class="timeline">' + show.map(t => `<li class="${R.isHighIntent(t) ? 'high' : ''}"><time>${date(t.date)}</time><span><b>${esc(t.type)}</b> ${R.isHighIntent(t) ? pill('High intent', 'hot') : ''}</span><span>${esc(t.channel)}</span><span class="mute">${t.contactId === V.contact.id ? 'This contact' : esc(t.contactName)}</span></li>`).join('') + '</ul>' +
       (all.length > 6 ? `<button class="link" data-do="touches">${ui.allTouches ? 'Show fewer' : 'Show all ' + all.length}</button>` : '') : '<p class="mute">No touches recorded.</p>');
   }
-  function ownerBlock() {
-    const name = V.account.owner || 'Unassigned';
-    return block('Lead owner', `<div class="owner"><span class="face" style="--h:${hue(name)}" aria-hidden="true">${esc(initials(name))}</span><span><b>${esc(name)}</b><small>Owns this lead in CRM</small></span></div>`);
-  }
   function dealBlock() {
     if (V.problems.deals) return block('Linked deals', problem('deals'));
     const ds = R.visibleDeals(V);
@@ -317,7 +307,7 @@
     if (a.state === 'loading') return card('<div class="ai-wait"><p class="mute" role="status">Reading this lead and writing the summary</p><i></i><i></i><i></i></div>');
     if (a.state === 'error') return card(`<p class="note bad" role="alert">${esc(a.error)}</p>`);
     const s = a.data, seg = R.segment(V.account.staff);
-    const facts = [['Company', nameCase(V.account.name)], ['Job title', V.contact.title], ['Country', V.account.country], ['Segment', seg.code ? seg.label : ''], ['Owner', V.account.owner], ['Service', (V.contact.services || []).join(', ')], [V.contact.lifecycle ? 'Lifecycle' : 'Status', V.contact.lifecycle || V.contact.status]]
+    const facts = [['Company', nameCase(V.account.name)], ['Job title', V.contact.title], ['Country', V.account.country], ['Segment', seg.code ? seg.label : ''], ['Service', (V.contact.services || []).join(', ')], [V.contact.lifecycle ? 'Lifecycle' : 'Status', V.contact.lifecycle || V.contact.status]]
       .concat((V.details || []).filter(d => ['Lead source', 'Industry', 'Rating', 'Employees'].includes(d[0])))
       .filter(x => x[1] !== null && x[1] !== undefined && x[1] !== '');
     const points = (list, cls, mark, none) => list.length ? `<ul class="ai-list ${cls}">` + list.map(x => `<li>${icon(mark)}<span>${esc(x)}</span></li>`).join('') + '</ul>' : `<p class="mute">${none}</p>`;
@@ -485,7 +475,7 @@
     if (ui.form === 'convert' && ui.conv) return convertForm();
     if (ui.form === 'invite') {
       const m = R.latestMeeting(V);
-      return `<div class="panel"><p><b>Send the meeting invitation${m.invited ? ' again' : ''}?</b></p><p>To ${esc(nameCase(V.contact.name))} (${esc(V.contact.email)}), for the meeting on ${time(m.start)}.</p><p class="mute">CRM emails the client an invitation and adds them to the meeting.</p><button class="primary" data-do="invite">Send invitation</button> <button data-do="cancel">Cancel</button></div>`;
+      return `<div class="panel"><p><b>Send the meeting invitation${m.invited ? ' again' : ''}?</b></p><p>To ${esc(nameCase(V.contact.name))} (${esc(V.contact.email || V.contact.secondaryEmail)}), for the meeting on ${time(m.start)}.</p><p class="mute">CRM emails the client an invitation and adds them to the meeting.</p><button class="primary" data-do="invite">Send invitation</button> <button data-do="cancel">Cancel</button></div>`;
     }
     if (ui.form === 'book' || ui.form === 'resched') return `<form class="panel" data-form="${ui.form}"><label>${ui.form === 'book' ? 'Meeting' : 'New meeting'} date and time<input type="datetime-local" name="start" required></label><button class="primary">${ui.form === 'book' ? 'Book meeting' : 'Reschedule'}</button> <button type="button" data-do="cancel">Cancel</button></form>`;
     return '';
@@ -497,7 +487,7 @@
     $('#app').classList.toggle('fresh', ui.shown !== ui.id);
     $('#app').innerHTML = '<div class="hero' + (ui.shown === ui.id ? '' : ' enter') + '">' + header() + journey() + actions() + '</div>' + (ui.msg ? `<p class="note ${ui.bad ? 'bad' : 'good'}" role="status">${esc(ui.msg)}</p>` : '') +
       '<div id="dup" role="alert"></div><div id="ai" aria-live="polite"></div><div class="stats"><div id="heat">' + temperatureBlock(t) + '</div>' + (R.can(V.user, 'task') ? taskBlock(t) : '') + meetingBlock() + '</div>' +
-      '<div class="cols"><div class="stack"><div>' + tabBar() + (V.notes && ui.tab === 'notes' ? notesBlock() : V.notes && ui.tab === 'tasks' ? tasksBlock() : touchBlock()) + '</div>' + servicesBlock() + ownerBlock() + optOutBlock() + '</div><div class="stack">' + detailBlock() + dealBlock() + '</div></div>';
+      '<div class="cols"><div class="stack"><div>' + tabBar() + (V.notes && ui.tab === 'notes' ? notesBlock() : V.notes && ui.tab === 'tasks' ? tasksBlock() : touchBlock()) + '</div>' + servicesBlock() + optOutBlock() + '</div><div class="stack">' + detailBlock() + dealBlock() + '</div></div>';
     ui.shown = ui.id;
     drawDup();
     drawAi();
@@ -560,8 +550,9 @@
     if (ui.busy) return;
     ui.busy = true;
     document.querySelectorAll('#app button').forEach(b => { b.disabled = true; });
-    try { await work(); } catch (e) { return reload((failed || 'Not saved. ') + (e.message || 'Unknown error'), true).catch(fail); }
-    await reload(msg).catch(fail);
+    let result;
+    try { result = await work(); } catch (e) { return reload((failed === undefined ? 'Not saved. ' : failed) + (e.message || 'Unknown error'), true).catch(fail); }
+    await reload(typeof msg === 'function' ? msg(result) : msg).catch(fail);
   }
   // Keep what the user has typed when the screen is redrawn
   function keep() {
@@ -640,14 +631,14 @@
       case 'toCold': return run(() => db.toCold(V, m), 'Returned to Cold after ' + C.maxReschedules + ' reschedules.');
       case 'email':
         if (V.live && !V.isLead) return say('Use Send Email on this record in CRM.');
-        if (!V.contact.email) return say('This lead has no email address. Add it in Lead details first.', true);
+        if (!V.contact.email && !V.contact.secondaryEmail) return say('This lead has no email address. Add it in Lead details first.', true);
         if (!m || m.outcome) return say('Book a meeting first. Send email then sends its invitation.', true);
         if (R.toDate(m.start) <= new Date()) return say('The meeting on ' + time(m.start) + ' has already started. Book a new meeting first.', true);
         ui.form = 'invite';
         return say(null);
       case 'invite':
         b.textContent = 'Sending, please wait';
-        return run(() => db.invite(V, m), 'Meeting invitation sent to ' + V.contact.email + '.', 'Invitation not confirmed. ');
+        return run(() => db.invite(V, m), r => 'Invitation sent to ' + r.to + (r.via === 'SMTP fallback' ? ' (via backup mail server)' : '') + '.', '');
       case 'raise': return V.live && !V.isLead ? say('The deal form will come with the Deal widget.') : openConvert();
     }
   });

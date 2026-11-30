@@ -139,7 +139,9 @@
       user: { id: u.id, name: u.id, label: u.full_name || '', email: u.email || '', role: C.profiles[u.profile && u.profile.name] || 'View only', profile: u.profile && u.profile.name, country: null },
       contact: {
         id: c.id, name: person(c), services: service.field ? many(c[service.field]) : [], title: c[L.title], email: c[L.email], lifecycle: L.lifecycle ? c[L.lifecycle] || '' : '', status: c[L.status] || '',
-        optedOut: !!c[L.optedOut], backToColdOn: (L.backToColdOn && c[L.backToColdOn]) || null
+        optedOut: !!c[L.optedOut], backToColdOn: (L.backToColdOn && c[L.backToColdOn]) || null,
+        // For the invitation: the second address, and CRM's unsubscribe record (an opt-out too)
+        secondaryEmail: c.Secondary_Email || '', unsubscribed: !!(c.Unsubscribed_Mode || c.Unsubscribed_Time)
       },
       account: { id: null, name: c[L.company] || 'No company', country: country(c[L.country]), staff: c[L.staff], owner: name(c[L.owner]), ownerId: id(c[L.owner]) },
       contacts: people,
@@ -170,6 +172,29 @@
     if (typeof body === 'string') { try { body = JSON.parse(body); } catch (e) { /* not JSON */ } }
     const x = body && body.data && body.data[0];
     if (!x || String(x.code).toUpperCase() !== 'SUCCESS') throw new Error(mailWhy(body) || why(r));
+  }
+  // The backup mail server (server/index.js, POST /api/send-invitation), used when CRM refuses or fails to send.
+  // config.js mailFallbackUrl, else the local zet server this widget was loaded from; inside CRM with none set, no backup.
+  function fallbackUrl() {
+    if (C.mailFallbackUrl) return C.mailFallbackUrl;
+    const loc = root.location;
+    return loc && /^(127\.0\.0\.1|localhost)$/.test(loc.hostname) ? loc.origin + '/api/send-invitation' : '';
+  }
+  async function backupMail(mail) {
+    const url = fallbackUrl();
+    if (!url) throw new Error('no backup mail server is set up (mailFallbackUrl in config.js)');
+    if (typeof root.fetch !== 'function') throw new Error('this browser cannot reach the backup mail server');
+    const ctrl = typeof root.AbortController === 'function' ? new root.AbortController() : null;
+    const timer = ctrl && typeof root.setTimeout === 'function' ? root.setTimeout(() => ctrl.abort(), 20000) : null;
+    let r;
+    try {
+      r = await root.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mail), signal: ctrl ? ctrl.signal : undefined });
+    } catch (e) {
+      throw new Error(e && e.name === 'AbortError' ? 'the backup mail server did not answer' : 'the backup mail server could not be reached');
+    } finally { if (timer) root.clearTimeout(timer); }
+    let body = null;
+    try { body = await r.json(); } catch (e) { /* not JSON */ }
+    if (!r.ok || !body || body.ok !== true) throw new Error((body && body.error) || 'the backup mail server answered ' + r.status);
   }
   // CRM's reason from a Send Mail answer, with the field it is about
   function mailWhy(a) {
@@ -259,18 +284,19 @@
       if (!v.isLead) await update(M.contact, { id: v.contact.id, [F.contact.lifecycle]: 'Meeting booked' });
       else if (C.lead.lifecycle) await update('Leads', { id: v.contact.id, [C.lead.lifecycle]: 'Meeting booked' });
     },
-    // Sends the meeting invitation. Zoho does not reliably email meeting invitations when a meeting is saved
-    // through the API (the participant's "invited" flag stays false), so the widget no longer waits for that.
+    // Sends the meeting invitation. Only an opt-out stops it (Email_Opt_Out, or CRM's Unsubscribed_Mode / Time):
+    // every other case sends. Zoho does not reliably email meeting invitations when a meeting is saved through the
+    // API (the participant's "invited" flag stays false), so the widget no longer waits for that.
     // 1. The lead is added to the meeting as a participant, without Zoho's own notification (no double email).
-    // 2. The invitation is emailed to the lead with CRM's Send Mail API (sendMail above), from the signed-in user's
-    //    CRM email address. CRM answers whether the email was accepted, so the widget knows it went out.
-    // 3. A note on the lead records it (this note is what unlocks Convert to Deal).
-    // A failure says which step failed and CRM's reason.
+    // 2. The invitation is emailed with CRM's Send Mail API (sendMail above) to Email, else Secondary_Email, from
+    //    config.js inviteFrom or the signed-in user's CRM email address.
+    // 3. If CRM refuses (e.g. a blocked address) or fails, the same email goes through the backup mail server.
+    // 4. A note on the lead records it (this note is what unlocks Convert to Deal). Returns { to, via }.
     async invite(v, m) {
-      const from = v.user && v.user.email;
-      if (!from) throw new Error('Your CRM user has no email address, so the invitation cannot be sent from CRM.');
-      if (!v.contact.email) throw new Error('This lead has no email address.');
-      if (v.contact.optedOut) throw new Error('This lead has opted out of email, so no invitation was sent.');
+      if (v.contact.optedOut || v.contact.unsubscribed) throw new Error('This lead has opted out of emails. Invitation not sent.');
+      const to = v.contact.email || v.contact.secondaryEmail;
+      if (!to) throw new Error('This lead has no email address.');
+      const from = C.inviteFrom || (v.user && v.user.email) || '';
       const step = async (what, job) => { try { return await job(); } catch (e) { throw new Error(what + ': ' + ((e && e.message) || 'Unknown error')); } };
       const meeting = await step('The meeting could not be read', () => one(M.meeting, m.id));
       if (!guestOf(meeting, v.contact.id, v.contact.email)) {
@@ -282,17 +308,31 @@
       const when = start.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
       const minutes = Math.max(1, Math.round((end - start) / 60000));
       const title = meeting[F.meeting.title] || 'Meeting with ' + v.contact.name;
-      const host = (v.user && v.user.label) || from;
+      const host = (v.user && v.user.label) || from || 'Befree';
       const content = `<p>Hi ${html(v.contact.name)},</p><p>You are invited to a meeting with ${html(host)}.</p>` +
         `<p><b>${html(title)}</b><br>${html(when)}<br>Duration: ${minutes} minutes</p>` +
         `<p>Please reply to this email to confirm, or to suggest another time.</p><p>Kind regards,<br>${html(host)}</p>`;
-      await step('The invitation email was not sent', () => sendMail(v.contact.id, {
-        from: { user_name: host, email: from }, to: [{ user_name: v.contact.name, email: v.contact.email }],
-        subject: 'Meeting invitation: ' + title + ' on ' + start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-        content, mail_format: 'html'
-      }));
-      await step('The invitation email was sent, but the note recording it was not saved, so do not send it again. Add a note titled "' + C.inviteNote + '" on this lead instead',
-        () => saved(ZOHO.CRM.API.addNotes({ Entity: 'Leads', RecordID: v.contact.id, Title: C.inviteNote, Content: 'Emailed from ' + from + ' to ' + v.contact.email + ' for the meeting on ' + start.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + '.' })));
+      const subject = 'Meeting invitation: ' + title + ' on ' + start.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+      const optedOut = /opt(ed)?[\s_-]?out|unsubscri/i;
+      let via = 'Zoho CRM';
+      try {
+        if (!from) throw new Error('no CRM sender address');
+        await sendMail(v.contact.id, { from: { user_name: host, email: from }, to: [{ user_name: v.contact.name, email: to }], subject, content, mail_format: 'html' });
+      } catch (e) {
+        const crmWhy = (e && e.message) || 'Unknown error';
+        if (optedOut.test(crmWhy)) throw new Error('This lead has opted out of emails. Invitation not sent.');
+        // Blocked address or any other failure: the same subject and body through the backup mail server
+        via = 'SMTP fallback';
+        try {
+          await backupMail({ leadId: String(v.contact.id), to, subject, html: content, replyTo: from || undefined });
+        } catch (e2) {
+          throw new Error('Invitation could not be sent: CRM said "' + crmWhy + '", and ' + ((e2 && e2.message) || 'the backup mail server failed') + '.');
+        }
+      }
+      const at = new Date().toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+      await step('The invitation email was sent to ' + to + ', but the note recording it was not saved, so do not send it again. Add a note titled "' + C.inviteNote + '" on this lead instead',
+        () => saved(ZOHO.CRM.API.addNotes({ Entity: 'Leads', RecordID: v.contact.id, Title: C.inviteNote, Content: 'Meeting invitation sent to ' + to + ' via ' + via + ' on ' + at })));
+      return { to, via };
     },
     move: (v, m, start) => update(M.meeting, { id: m.id, [F.meeting.start]: stamp(start), [F.meeting.end]: stamp(new Date(start.getTime() + 1800000)), [v.isLead ? C.lead.reschedules : F.meeting.reschedules]: m.reschedules + 1 }),
     outcome: (v, m, f) => update(M.meeting, only({ id: m.id, [v.isLead ? C.lead.outcome : F.meeting.outcome]: f.outcome, [v.isLead ? C.lead.reason : F.meeting.reason]: f.outcome === 'Rejected' ? f.reason : null })),
