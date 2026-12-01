@@ -1,0 +1,112 @@
+/* Sales by owner (Reports & Analytics). Everything is scoped to .so-card, so no other card changes. */
+
+/* Card: fixed height, never a scrollbar; everything fits by design */
+.admin-v2 .so-card, .so-card { display: flex; flex-direction: column; height: 520px; max-height: 520px; overflow: hidden; border: 1px solid #EEF0F6; border-radius: 16px; background: #fff;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06); font-variant-numeric: tabular-nums; }
+.so-card > .card-body { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.so-card .so-view { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; animation: so-fade .15s ease both; }
+@keyframes so-fade { from { opacity: 0; } to { opacity: 1; } }
+.so-card .so-muted { color: #6B7280; font-size: 12px; }
+
+/* Header: icon + title, caption under it, dropdown on the right */
+.so-card > .card-header { flex: none; position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: center; min-height: 0; margin: 0 0 16px; }
+.so-card > .card-header .card-title { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 10px; margin: 0; color: #111827; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.so-card > .card-header .pz-icon { width: 36px; height: 36px; border-radius: 10px; background: linear-gradient(135deg, #FDBA74, #F97316); color: #fff; }
+.so-card > .card-header .pz-icon svg { width: 18px; height: 18px; }
+.so-card .so-caption { grid-column: 1; grid-row: 2; margin: 2px 0 0 46px; color: #6B7280; font-size: 12px; line-height: 1.3; }
+.so-card .so-dd { grid-column: 2; grid-row: 1 / span 2; }
+
+/* Owner dropdown: 34px, 8px radius, thin chevron; the list floats over the content */
+.so-card .so-dd { position: relative; }
+.so-card .so-dd-trigger { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 34px; min-width: 160px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px;
+  background: #fff; color: #111827; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.so-card .so-dd-trigger:hover { border-color: #D1D5DB; }
+.so-card .so-dd-trigger:focus-visible, .so-card .so-dd.is-open .so-dd-trigger { outline: none; border-color: #6D4AFF; box-shadow: 0 0 0 3px rgba(109, 74, 255, .15); }
+.so-card .so-dd-chevron { width: 6px; height: 6px; margin-top: -3px; border-right: 1.25px solid #6B7280; border-bottom: 1.25px solid #6B7280; transform: rotate(45deg); transition: transform .15s; }
+.so-card .so-dd.is-open .so-dd-chevron { margin-top: 3px; transform: rotate(225deg); }
+.so-card .so-dd-menu { position: absolute; z-index: 40; top: calc(100% + 6px); right: 0; width: 300px; max-height: 280px; margin: 0; padding: 6px; overflow-y: auto; list-style: none;
+  border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(16, 24, 40, .08); scrollbar-width: thin; }
+.so-card .so-dd-menu[hidden] { display: none; }
+.so-card .so-dd-item { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 6px 8px; border-radius: 8px; color: #111827; font-size: 13px; cursor: pointer; }
+.so-card .so-dd-item:hover, .so-card .so-dd-item.is-active { background: #F5F3FF; }
+.so-card .so-dd-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.so-card .so-dd-amount { flex: none; color: #6B7280; font-size: 12px; }
+.so-card .so-dd-check { flex: none; width: 14px; color: #6D4AFF; font-weight: 700; visibility: hidden; }
+.so-card .so-dd-item[aria-selected="true"] .so-dd-name { color: #6D4AFF; }
+.so-card .so-dd-item[aria-selected="true"] .so-dd-check { visibility: visible; }
+.so-card .so-dd-sep { height: 1px; margin: 4px 2px; background: #F1F1F4; }
+
+/* Avatars, ranks, pills, bars */
+.so-card .so-avatar { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font-size: 11px; font-weight: 600; }
+.so-card .so-avatar.is-sm { width: 22px; height: 22px; font-size: 9px; }
+.so-card .so-avatar.is-lg { width: 40px; height: 40px; font-size: 14px; }
+.so-card .so-rank { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; }
+.so-card .so-rank.is-r1 { background: #F5B301; }
+.so-card .so-rank.is-r2 { background: #9CA3AF; }
+.so-card .so-rank.is-r3 { background: #CD7F32; }
+.so-card .so-pill { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.so-card .so-pill.is-good { background: #DCFCE7; color: #15803D; }
+.so-card .so-pill.is-warn { background: #FEF3C7; color: #B45309; }
+.so-card .so-pill.is-bad { background: #FEE2E2; color: #B91C1C; }
+.so-card .so-bar { display: flex; gap: 3px; height: 6px; min-width: 6px; }
+.so-card .so-seg-won, .so-card .so-seg-open { flex-basis: 0; min-width: 3px; border-radius: 999px; }
+.so-card .so-seg-won { background: #16A34A; }
+.so-card .so-seg-open { background: #F59E0B; }
+.so-card .so-progress { flex: 1 1 auto; height: 6px; border-radius: 999px; background: #EEEAFE; overflow: hidden; }
+.so-card .so-progress > span { display: block; height: 100%; border-radius: inherit; background: #6D4AFF; }
+
+/* Team leads card: 56px */
+.so-card .so-team { flex: none; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 16px; border: 1px solid #EEF0F6; border-radius: 12px; background: #FAFAFF; }
+.so-card .so-team-text { display: grid; gap: 1px; }
+.so-card .so-team-label { color: #6B7280; font-size: 12px; line-height: 1.2; }
+.so-card .so-team-nums { display: flex; align-items: center; gap: 8px; }
+.so-card .so-team-nums b { color: #111827; font-size: 18px; font-weight: 700; line-height: 1.2; }
+.so-card .so-pct { padding: 1px 7px; border-radius: 999px; background: #EEEAFE; color: #6D4AFF; font-size: 12px; font-weight: 600; }
+
+/* Top 3 rows: 64px each, divider between */
+.so-card .so-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: center; margin: 8px -8px; }
+.so-card .so-row { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 64px; margin: 6px 0; padding: 0 8px; border-radius: 10px; cursor: pointer; transition: background-color .15s; }
+.so-card .so-row + .so-row { position: relative; }
+.so-card .so-row + .so-row::before { content: ""; position: absolute; top: -6px; left: 8px; right: 8px; height: 1px; background: #F1F1F4; }
+.so-card .so-row:hover { background: #F9FAFB; }
+.so-card .so-row:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(109, 74, 255, .15); }
+.so-card .so-line1, .so-card .so-line3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-width: 0; }
+.so-card .so-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.so-card .so-name { overflow: hidden; color: #111827; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.so-card .so-money { flex: none; text-align: right; white-space: nowrap; }
+.so-card .so-won { color: #16A34A; font-size: 14px; font-weight: 600; }
+.so-card .so-sep, .so-card .so-open { color: #6B7280; font-size: 13px; }
+
+/* Footer pinned to the bottom: legend left, Total right */
+.so-card .so-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 14px; border-top: 1px solid #F1F1F4; }
+.so-card .so-legend-mini { display: flex; align-items: center; gap: 6px; color: #6B7280; font-size: 11px; }
+.so-card .so-legend-mini i { width: 7px; height: 7px; border-radius: 50%; }
+.so-card .so-legend-mini i.is-won { background: #16A34A; }
+.so-card .so-legend-mini i.is-open { margin-left: 6px; background: #F59E0B; }
+.so-card .so-total-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.so-card .so-total-label { color: #6B7280; font-size: 13px; }
+.so-card .so-total-won { color: #16A34A; font-size: 15px; font-weight: 700; }
+.so-card .so-total-open { color: #6B7280; font-size: 13px; }
+
+/* One owner */
+.so-card .so-detail { display: flex; flex-direction: column; gap: 14px; }
+.so-card .so-back { align-self: flex-start; padding: 0; border: 0; background: none; color: #6D4AFF; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.so-card .so-back:hover { text-decoration: underline; }
+.so-card .so-detail-head { display: flex; align-items: center; gap: 12px; }
+.so-card .so-detail-id { display: grid; gap: 2px; min-width: 0; }
+.so-card .so-detail-name { overflow: hidden; color: #111827; font-size: 16px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.so-card .so-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.so-card .so-stat { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: #FAFAFF; border: 1px solid #F1F1F7; }
+.so-card .so-stat-label { color: #6B7280; font-size: 12px; }
+.so-card .so-stat-value { color: #111827; font-size: 16px; font-weight: 600; }
+.so-card .so-stat-value.is-won { color: #16A34A; }
+.so-card .so-stat-value.is-open { color: #D97706; }
+.so-card .so-leads-block { display: grid; gap: 8px; }
+.so-card .so-leads-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.so-card .so-leads-top b { color: #111827; font-size: 14px; font-weight: 600; }
+
+@media (max-width: 640px) {
+  .so-card .so-dd-menu { left: auto; right: 0; width: min(300px, calc(100vw - 48px)); }
+  .so-card .so-dd-trigger { min-width: 140px; }
+}
+@media (prefers-reduced-motion: reduce) { .so-card .so-view { animation: none; } }

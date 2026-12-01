@@ -174,7 +174,7 @@ window.Cards = (function () {
   function forecast(data, state) {
     const f = data.forecastVsTarget;
     const s = shell("forecast", "Forecast vs target", "Quarter to date · " + countryLabel(state),
-      "Attainment = confirmed (Closed-won) amount with a closing date this quarter ÷ target. Open deals are not added.");
+      "Attainment = confirmed (Closed-won) amount with a won date this quarter ÷ target. Open deals are not added.");
     if (!f.target) {
       s.body.appendChild(f.target === null ? el("p", "nc-empty", "Could not load sales targets") : emptyState(state));
       return s.card;
@@ -224,7 +224,7 @@ window.Cards = (function () {
 
   /* ---------- 2. At-risk deals ---------- */
 
-  const RISK_COLUMNS = ["Deal", "Account", "Owner", "Value", "Stage", "Risk reason", "Days idle", "Close date"];
+  const RISK_COLUMNS = ["Deal", "Account", "Owner", "Value", "Stage", "Risk reason", "Close date"];
 
   function openDeal(id) {
     if (id && App.isEmbedded) ZOHO.CRM.UI.Record.open({ Entity: "Deals", RecordID: id }); // no record to open outside CRM
@@ -304,7 +304,7 @@ window.Cards = (function () {
         const reason = App.pill(r.label, r.type);
         reason.title = r.detail;
         [el("span", "ov-deal-name", d.name), d.account || "—", d.owner || "—", App.formatINRFull(d.amount),
-         App.pill(d.stage, "blue"), reason, r.idle === null ? "—" : String(r.idle), d.close || "—"].forEach(function (content) {
+         App.pill(d.stage, "blue"), reason, d.close || "—"].forEach(function (content) {
           const td = el("td");
           td.append(content);
           tr.appendChild(td);
@@ -569,7 +569,7 @@ window.Cards = (function () {
     const keep = full.channels.map(function (name) { return name !== "Other / not set"; });
     const only = function (list) { return list.filter(function (_, i) { return keep[i]; }); };
     const t = { channels: only(full.channels), labels: full.labels, sourced: only(full.sourced), influenced: only(full.influenced) };
-    const s = shell("trend", "Channel trend over time", "Monthly confirmed amount by channel, by closing date · " + countryLabel(state),
+    const s = shell("trend", "Channel trend over time", "Monthly confirmed amount by channel, by won date · " + countryLabel(state),
       "Confirmed (Closed-won) deals only. Channel share = the channel's value ÷ the total of all channels in that month. " +
       "Sourced: each deal counts once, under its source. Deals with no matching channel are not drawn. " +
       "Influenced: a deal counts under every channel its contact engaged with, so these are never added together.");

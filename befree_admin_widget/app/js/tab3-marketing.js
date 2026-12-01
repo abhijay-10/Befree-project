@@ -8,7 +8,7 @@
   const pct = function (a, b) { return b ? a / b * 100 : null; };
   const ratioText = function (v) { return v === null || v === undefined ? "—" : v.toFixed(1) + "x"; };
   const STATUS_TYPES = { Active: "green", Paused: "grey", Ended: "blue" };
-  const FROM_DEALS = "Deals · Lead Source, Stage, Closing Date";
+  const FROM_DEALS = "Deals · Lead Source, Stage, Won Date";
   const FROM_LEADS = "Leads · Lead Source, Created Time";
 
   // Each switch card keeps its own choice.
@@ -94,7 +94,7 @@
       }
       const card = kpi(Object.assign({}, base, {
         value: App.formatINR(value),
-        sub: "Won deals, closing date in " + App.periodText(state.range),
+        sub: "Won deals, won date in " + App.periodText(state.range),
         subNode: split,
         delta: o === "won" ? deltaWon : undefined,
         toggle: App.optionSwitch(o, function (next) { choice[field] = next; draw(); }, true)
@@ -126,8 +126,8 @@
             sub: m.leads === null ? "Leads could not be read" : "of " + count(m.leads) + " new leads in " + period + (marketingLeadShare === null ? "" : " (" + App.formatPct(marketingLeadShare, 0) + ")"), from: FROM_LEADS }),
       kpi({ title: "Lead to deal conversion", icon: "convert", tone: "green", value: App.formatPct(conversion, 1),
             sub: m.mktLeads === null ? "Leads could not be read" : count(m.mktMoved) + " of " + count(m.mktLeads) + " marketing leads moved to a deal", from: "Leads · Lead Source, converted to a deal" }),
-      kpi({ title: "Website enquiries", icon: "web", tone: "sky", value: m.webLeads === null ? "—" : count(m.webLeads), delta: m.delta.webLeads,
-            sub: "New leads from the website form in " + period, from: "Leads · Lead Source = Website or Web Form" }),
+      kpi({ title: "Web Form enquiries", icon: "web", tone: "sky", value: m.webLeads === null ? "—" : count(m.webLeads), delta: m.delta.webLeads,
+            sub: "New leads from the website form in " + period, from: "Leads · Lead Source = Web Form (or the old value Website)" }),
       kpi({ title: "Marketing win rate", icon: "win", tone: "amber", value: App.formatPct(winRate, 1),
             sub: count(m.wonCount) + " won · " + count(m.lostCount) + " lost, closed in " + period, from: FROM_DEALS }),
       kpi({ title: "Average won deal", icon: "average", tone: "pink", value: m.wonCount ? money(m.wonAmount / m.wonCount) : "—",

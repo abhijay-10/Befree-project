@@ -121,7 +121,7 @@
     if (!banner || banner.dataset.v2) return;
     banner.dataset.v2 = "1";
     banner.querySelectorAll(".ov-banner-text > p").forEach(function (p, i) {
-      if (/^(Could not be read from CRM|Reason):/.test(p.textContent)) { p.classList.add("v2-warn"); return; }
+      if (/^(Could not be read from CRM|Reason):|^\d+ deals? ha(s|ve) service amounts/.test(p.textContent)) { p.classList.add("v2-warn"); return; }
       if (i !== 0) return;
       const parts = p.textContent.split(" · ");
       p.replaceChildren();

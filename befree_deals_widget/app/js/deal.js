@@ -194,12 +194,17 @@
     if (R.isLost(d.stage)) rows.unshift(['Reason for loss', d.lostReason || 'Not recorded']);
     return block('Deal details', 'card', serviceForm() + '<dl class="details">' + rows.filter(r => r[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('') + '</dl>');
   }
+
+  // Contact roles, read with each deal (crm.js: the deal's Contact_Roles related list), so another deal brings its own
+  const rolesLogged = new Set();
   function peopleBlock() {
     const d = V.deal;
-    if (!d.roles) return block('Contact roles', 'card', `<p class="mute">Contact roles are not available. ${esc(V.problems.roles || '')}</p>`);
+    if (!d.roles) { // the fetch failed: say so once in the console, keep the page working
+      if (!rolesLogged.has(d.id)) { rolesLogged.add(d.id); console.error('[deal] Contact roles could not be read for deal ' + d.id + ':', V.problems.roles || 'unknown error'); }
+      return block('Contact roles', 'card', `<p class="mute">Couldn't load contact roles.</p>`);
+    }
     return block('Contact roles', 'card', d.roles.length ? '<ul class="people">' + d.roles.map(p => `<li><span class="face" aria-hidden="true">${esc(initials(p.name))}</span><span><b>${esc(p.name)}</b><small>${esc(p.role || (p.unread ? 'Role ID ' + p.unread : 'No role'))}</small></span></li>`).join('') + '</ul>' : '<p class="mute">No contact roles on this deal.</p>');
   }
-
   /* ---------- notes, tasks, files ---------- */
   function recordsBlock() {
     const edit = R.can(V.user, 'edit'), tab = ui.tab || 'notes', notes = V.notes || [], tasks = V.tasks || [], files = V.files || [];
@@ -218,18 +223,15 @@
   }
 
   /* ---------- page ---------- */
-  // Deal owner, shown once at the bottom of the page
-  function ownerFooter() {
-    const name = V.deal.owner || 'Unassigned';
-    return `<footer class="owner-foot"><span class="face" aria-hidden="true">${esc(initials(name))}</span><span><small>Deal owner</small><b>${esc(name)}</b></span><small class="build">Widget ${esc(C.version || '')}</small></footer>`;
-  }
+  // Which code Zoho is serving (config.js version), shown small at the bottom of the page
+  const buildTag = () => C.version ? `<p class="build">Widget ${esc(C.version)}</p>` : '';
+
   function render() {
     rail();
     $('#app').classList.toggle('fresh', ui.shown !== ui.id);
     $('#app').innerHTML = `<div class="hero ${ui.shown === ui.id ? '' : 'enter'}">` + header() + stageBar() + actions() + '</div>' + (ui.msg ? `<p class="note ${ui.bad ? 'bad' : 'good'}" role="status">${esc(ui.msg)}</p>` : '') +
       '<div class="stats">' + closeBlock() + approvalBlock() + amountBlock() + '</div>' +
-      '<div class="cols"><div class="stack">' + recordsBlock() + gateBlock() + historyBlock() + servicesBlock() + '</div><div class="stack">' + detailBlock() + peopleBlock() + '</div></div>' +
-      ownerFooter();
+      '<div class="cols"><div class="stack">' + recordsBlock() + gateBlock() + historyBlock() + '</div><div class="stack">' + detailBlock() + servicesBlock() + peopleBlock() + '</div></div>' + buildTag();
     ui.shown = ui.id;
   }
   function rail() {
@@ -261,6 +263,7 @@
     const id = ui.id, v = await db.load(id, ui.user);
     if (id !== ui.id) { ui.busy = false; return; } // another deal was picked meanwhile
     V = v;
+    ui.loadedAt = Date.now();
     Object.assign(ui, { msg: msg || null, bad: !!bad, form: null, busy: false });
     const item = (ui.list || []).find(c => c.id === id); // keep the list in step with the saved deal
     if (item) Object.assign(item, { sub: [V.deal.accountName, V.deal.stage].filter(Boolean).join(', ') });
@@ -367,6 +370,27 @@
       return run(() => db.decide(V, accept, f.reason), accept ? 'Deal accepted.' : 'Deal rejected: ' + f.reason + '.');
     }
   });
+
+  /* ---------- auto-refresh: re-read CRM every 5 minutes while the widget is visible ---------- */
+  const AUTO_REFRESH_MS = 5 * 60 * 1000;
+  // Never while saving, while a form is open, or while the user is typing on the page
+  function idle() {
+    if (ui.busy || ui.form || document.hidden) return false;
+    const a = document.activeElement;
+    if (a && a.closest('#app form')) return false;
+    return ![...document.querySelectorAll('#app textarea, #app input[type=text], #app input:not([type])')].some(x => x.value.trim());
+  }
+  async function autoRefresh() {
+    if (!inCrm || !V || Date.now() - (ui.loadedAt || 0) < AUTO_REFRESH_MS || !idle()) return;
+    ui.loadedAt = Date.now();
+    ui.busy = true;
+    try {
+      if (ui.rail) { const list = await db.deals(); if (list && list.length) ui.list = list; }
+      await reload(ui.msg, ui.bad); // keeps the message on screen; clears busy
+    } catch (e) { ui.busy = false; } // a failed background read leaves the page as it is
+  }
+  setInterval(autoRefresh, 30000);
+  document.addEventListener('visibilitychange', autoRefresh);
 
   (async () => {
     if (!inCrm) { $('#app').innerHTML = '<div class="outside"><b>Open this widget inside Zoho CRM</b><p>It shows live CRM data only. There is no sample data.</p></div>'; return; }

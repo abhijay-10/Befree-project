@@ -37,6 +37,12 @@
     return { code: '', label: 'No segment', tier: null };
   }
   const userFor = (country, role) => C.users.find(u => u.country === country && u.role === role) || null;
+  // "Assign to" on the Tasks card: the BDE or BDM mapped to the client's country (config.js users)
+  function getAssigneeByCountry(country, role) {
+    if (!String(country || '').trim()) return { error: 'Client country is missing.' };
+    const user = ['BDE', 'BDM'].includes(role) ? userFor(String(country).trim().toUpperCase(), role) : null;
+    return user ? { user } : { error: 'No BDE/BDM mapped for this country.' };
+  }
 
   const isHighIntent = touch => C.highIntentTypes.includes(touch.type);
   const within = (date, days, now) => { const d = daysBetween(date, now); return d >= 0 && d <= days; };
@@ -203,7 +209,7 @@
   const visibleDeals = v => v.deals.filter(d => can(v.user, 'allDeals') || d.raisedBy === v.user.name);
 
   const R = {
-    toDate, day, daysBetween, addBusinessDays, businessDaysSince, segment, userFor, countServices, isHighIntent, engagement, temperature,
+    toDate, day, daysBetween, addBusinessDays, businessDaysSince, segment, userFor, getAssigneeByCountry, countServices, isHighIntent, engagement, temperature,
     routing, isOptedOut, latestMeeting, meetingState, canRaiseDeal, inviteAccepted, meetingAccepted, checkOutcome, convertChoices, checkConvert, checkSummary, savedTemperature, countTemperatures, domainOf, can, canSee, visibleDeals
   };
   if (typeof module !== 'undefined') module.exports = R; else root.BefreeRules = R;

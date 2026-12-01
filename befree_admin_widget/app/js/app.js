@@ -151,6 +151,40 @@ window.App = (function () {
     return missing(v) ? "—" : Number(v).toFixed(decimals === undefined ? 1 : decimals) + "%";
   }
 
+  /*
+   * A y-axis scale with headroom: 4 ticks (0 and three steps) on the charts' three dashed gridlines.
+   * money: steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 × 10^n rupees; otherwise whole counts.
+   */
+  function niceScale(max, money) {
+    const raw = Math.max(0, Number(max) || 0) * 1.15 / 3;
+    let step;
+    if (money) {
+      if (!raw) step = 1e5;
+      else {
+        const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+        step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map(function (m) { return m * mag; }).find(function (v) { return v >= raw; });
+      }
+    } else step = Math.max(1, Math.ceil(raw));
+    return { top: step * 3, step: step, ticks: [0, step, step * 2, step * 3] };
+  }
+
+  // The y-axis column for the grouped-bar charts (.ov-chart): labels on the gridlines at 0, ⅓, ⅔ and the top.
+  function chartAxis(scale, format) {
+    const axis = el("div", "ov-chart-axis");
+    axis.setAttribute("aria-hidden", "true");
+    const box = el("div", "ov-chart-scale");
+    const labels = scale.ticks.map(format);
+    labels.forEach(function (text, i) {
+      const tick = el("span", "", text);
+      tick.style.top = (100 - i * 100 / 3) + "%";
+      box.appendChild(tick);
+    });
+    // Sets the column width to the widest label (the labels themselves are positioned)
+    box.appendChild(el("span", "ov-chart-sizer", labels.reduce(function (a, b) { return b.length > a.length ? b : a; }, "")));
+    axis.append(box, el("div", "ov-chart-month", " "));
+    return axis;
+  }
+
   function formatCount(v) {
     return missing(v) ? "—" : Math.round(v).toLocaleString("en-IN");
   }
@@ -253,7 +287,7 @@ window.App = (function () {
   // Names the selected option and the dates it covers.
   function optionText(option, range) {
     return option === "won"
-      ? "Won only · closing date in " + periodText(range)
+      ? "Won only · won date in " + periodText(range)
       : "Won + Open · won in " + periodText(range) + ", plus deals open today";
   }
 
@@ -263,7 +297,7 @@ window.App = (function () {
     const box = el("div", "ov-toggle opt-switch" + (compact ? " is-compact" : ""));
     box.setAttribute("role", "group");
     box.setAttribute("aria-label", "Deals included");
-    [["won", compact ? "Won" : "Won only", "Won only: won deals, closing date in the period"], ["wonOpen", "Won + Open", "Won deals plus deals open today"]].forEach(function (o) {
+    [["won", compact ? "Won" : "Won only", "Won only: won deals, won date in the period"], ["wonOpen", "Won + Open", "Won deals plus deals open today"]].forEach(function (o) {
       const b = el("button", "", o[1]);
       b.type = "button";
       if (compact) b.title = o[2];
@@ -542,11 +576,7 @@ window.App = (function () {
       updateHeading();
       renderTab(activeTab);
     });
-    document.getElementById("refresh-btn").addEventListener("click", function () {
-      Data.reset();
-      Object.keys(PAGE_NAMES).forEach(function (id) { stale.add(id); });
-      renderTab(activeTab);
-    });
+    document.getElementById("refresh-btn").addEventListener("click", refreshAll);
     bindCreateMenu();
     // TODO: actions for #notifications-btn (the header search is in global-search.js)
   }
@@ -559,12 +589,32 @@ window.App = (function () {
   }
 
   // Runs after all tab scripts have registered.
+  /* ---------- Fresh data: refresh button, every 5 minutes while visible, and when the day changes ---------- */
+  const AUTO_REFRESH_MS = 5 * 60 * 1000;
+  let lastRefresh = Date.now(), shownDay = new Date().toDateString();
+  // Reads CRM again and redraws the open tab (the others redraw when opened); "Last updated" follows.
+  function refreshAll() {
+    lastRefresh = Date.now();
+    shownDay = new Date().toDateString();
+    Data.reset();
+    Object.keys(PAGE_NAMES).forEach(function (id) { stale.add(id); });
+    return renderTab(activeTab);
+  }
+  // At local midnight the date window moves on a day, so the new day appears without a reload.
+  function autoRefresh() {
+    if (document.hidden) return;
+    if (new Date().toDateString() !== shownDay || Date.now() - lastRefresh >= AUTO_REFRESH_MS) refreshAll();
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     styleCharts();
     initZoho();
     bindEvents();
     Object.keys(tabs).forEach(function (id) { tabs[id].mount(document.getElementById("panel-" + id)); });
     switchTab(activeTab);
+    lastRefresh = Date.now();
+    setInterval(autoRefresh, 30000);
+    document.addEventListener("visibilitychange", autoRefresh);
   });
 
   return {
@@ -579,6 +629,8 @@ window.App = (function () {
     formatINRFull: formatINRFull,
     formatPct: formatPct,
     formatCount: formatCount,
+    niceScale: niceScale,
+    chartAxis: chartAxis,
     isEmbedded: isEmbedded,
     el: el,
     card: card,

@@ -23,20 +23,27 @@
   }
 
   function renderWonLost(data, state) {
-    const card = reportCard("Deals won vs lost", "Closing date in " + App.periodText(state.range) + " · " + countryLabel(state), data.unavailable, "rp-fill");
+    const card = reportCard("Deals won vs lost", "Won or lost date in " + App.periodText(state.range) + " · " + countryLabel(state), data.unavailable, "rp-fill");
     const series = [{ key: "won", name: "Won", color: "var(--green)" }, { key: "lost", name: "Lost", color: "var(--pink)" }];
-    const max = Math.max.apply(null, [1].concat(...data.periodBars.map(function (m) { return [m.won, m.lost]; })));
+    // Counts of deals per bucket, with headroom; the y-axis labels sit on the three dashed gridlines.
+    const scale = App.niceScale(Math.max.apply(null, [0].concat(...data.periodBars.map(function (m) { return [m.won, m.lost]; }))), false);
+    const max = scale.top;
+    const tip = function (m) {
+      return m.label + " · Won " + m.won + " (" + App.formatINR(m.revenue) + ") · Lost " + m.lost + " (" + App.formatINR(m.lostValue) + ")";
+    };
 
     // Reuses the grouped-bar styles (.ov-chart*).
     const chart = el("div", "ov-chart rp-bars");
+    chart.appendChild(App.chartAxis(scale, App.formatCount));
     data.periodBars.forEach(function (m) {
       const col = el("div", "ov-chart-col");
+      col.title = tip(m);
       const bars = el("div", "ov-chart-bars");
       series.forEach(function (s) {
         const bar = el("div", "ov-chart-bar");
         bar.style.height = (m[s.key] / max * 100) + "%";
         bar.style.background = s.color;
-        bar.title = m.label + " · " + s.name + ": " + m[s.key];
+        bar.title = tip(m);
         bar.setAttribute("role", "img");
         bar.setAttribute("aria-label", bar.title);
         bars.appendChild(bar);
@@ -68,7 +75,7 @@
     function draw() {
       const o = choice[key];
       const block = data.options[o];
-      subtitle.textContent = "Won: closing date in " + App.periodText(state.range) + " · Open: deals open today · " + countryLabel(state);
+      subtitle.textContent = "Won: won date in " + App.periodText(state.range) + " · Open: deals open today · " + countryLabel(state);
       header.replaceChildren(heading, App.optionSwitch(o, function (next) { choice[key] = next; draw(); }));
       if (card.dataset.option) card.classList.add("is-switched"); // redrawn by the switch
       card.dataset.option = o;
@@ -119,7 +126,13 @@
 
   // Won (in the period) and open money per deal owner
   function renderOwners(data, state) {
-    const card = reportCard("Sales by owner", "Won: closing date in " + App.periodText(state.range) + " · Open: deals open today · " + countryLabel(state), data.unavailable);
+    // The Won, Open and leads totals split across the sales owners (sales-owners-split.js)
+    if (window.SalesOwners && window.SalesOwners.renderCard) {
+      const split = reportCard("Sales by owner", "Won: " + App.periodText(state.range) + " · Open: deals open today · Leads target: " +
+        window.SalesOwners.LEADS_TARGET_PER_OWNER + " per owner / month · " + countryLabel(state), data.unavailable);
+      return window.SalesOwners.renderCard(split, data, state);
+    }
+    const card = reportCard("Sales by owner", "Won: won date in " + App.periodText(state.range) + " · Open: deals open today · " + countryLabel(state), data.unavailable);
     const rows = data.salesByOwner.slice(0, 8);
     const max = Math.max.apply(null, [1].concat(rows.map(function (r) { return r.won + r.open; })));
     rows.forEach(function (r) {
@@ -142,7 +155,7 @@
 
   // Returns the card; call card.draw() once it is in the document.
   function renderRevenue(data, state) {
-    const card = reportCard("Revenue trend", "₹ lakh · won, closing date in " + App.periodText(state.range) + " · " + countryLabel(state), data.unavailable);
+    const card = reportCard("Revenue trend", "₹ lakh · won date in " + App.periodText(state.range) + " · " + countryLabel(state), data.unavailable);
     card.draw = function () {};
     if (!window.Chart) {
       card.body.appendChild(emptyNote("The chart library could not be loaded."));
@@ -163,8 +176,9 @@
       const blue = css.getPropertyValue("--blue").trim();
       const muted = css.getPropertyValue("--muted").trim();
       const family = css.getPropertyValue("--font").trim();
-      // Headroom above the peak, split into three gridline intervals.
-      const top = Math.ceil(Math.max.apply(null, lakhs.concat(1)) * 1.15 / 3) * 3;
+      // Headroom above the peak, split into three gridline intervals (rupee steps, plotted in lakh).
+      const scale = App.niceScale(Math.max.apply(null, [0].concat(months.map(function (m) { return m.revenue; }))), true);
+      const top = scale.top / 1e5;
 
       revenueChart = new Chart(canvas, {
         type: "line",
@@ -200,7 +214,15 @@
             legend: { display: false },
             tooltip: {
               displayColors: false,
-              callbacks: { label: function (item) { return "₹" + item.parsed.y.toFixed(1) + " L"; } }
+              animation: false, // shown at once, fully opaque (no fade while moving between points)
+              callbacks: {
+                // One line: "24–30 Nov · ₹10.0 L · 1 deal"
+                title: function () { return ""; },
+                label: function (item) {
+                  const m = months[item.dataIndex];
+                  return m.label + " · " + App.formatINR(m.revenue) + " · " + m.won + (m.won === 1 ? " deal" : " deals");
+                }
+              }
             }
           },
           scales: {
@@ -208,7 +230,8 @@
             y: {
               min: 0,
               max: top,
-              ticks: { display: false, stepSize: top / 3 },
+              ticks: { stepSize: top / 3, color: muted, font: { family: family, size: 12 }, padding: 8,
+                callback: function (v) { return v ? App.formatINR(v * 1e5) : "₹0"; } },
               border: { display: false },
               // Three faint lines; none along the baseline.
               grid: { drawTicks: false, color: function (c) { return c.tick.value === 0 ? "transparent" : "#EEF1F6"; } }

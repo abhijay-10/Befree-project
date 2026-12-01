@@ -88,6 +88,7 @@
     text.append(title, el("p", "ov-muted", parts.filter(Boolean).join(" · ")));
     if (data.reason) text.appendChild(el("p", "ov-muted", "Reason: " + data.reason));
     if (data.problems && data.problems.length) text.appendChild(el("p", "ov-muted", "Could not be read from CRM: " + data.problems.join(", ")));
+    if (data.mismatches && data.mismatches.length) text.appendChild(mismatchNote(data.mismatches));
 
     const all = button("btn-outline");
     all.append(icon("globe"), "All countries");
@@ -102,11 +103,11 @@
     const row = el("div", "ov-kpis");
     [
       { key: "confirmed", icon: "wallet", tone: "blue", value: App.formatINR(k.confirmedAmount), label: "Confirmed amount",
-        sub: plural(k.confirmedCount, "Closed-won deal") + ", closing date in " + App.periodText(state.range) },
+        sub: plural(k.confirmedCount, "Closed-won deal") + ", won date in " + App.periodText(state.range) },
       { key: "unconfirmed", icon: "target", tone: "green", value: App.formatINR(k.unconfirmedAmount), label: "Unconfirmed amount",
         sub: "Open deals at 10% to 90%" },
       { key: "unconfirmedDeals", icon: "handshake", tone: "blue", value: App.formatCount(k.unconfirmedCount), label: "Unconfirmed deals", sub: "Open deals at 10% to 90%" },
-      { key: "winRate", icon: "percent", tone: "orange", value: App.formatPct(k.winRate), label: "Win rate", sub: "Won ÷ closed, closing date in " + App.periodText(state.range) },
+      { key: "winRate", icon: "percent", tone: "orange", value: App.formatPct(k.winRate), label: "Win rate", sub: "Won ÷ closed, won or lost date in " + App.periodText(state.range) },
       { key: "newAccounts", icon: "building", tone: "blue", value: App.formatCount(k.newAccounts), label: "New accounts", sub: "Created in this period" },
     ].forEach(function (item) {
       const card = el("article", "card ov-kpi");
@@ -315,7 +316,7 @@
   }
 
   function renderCountries(data, state) {
-    const card = App.card("Country comparison", "Leads and deals by country · confirmed, won and lost: closing date in " + App.periodText(state.range));
+    const card = App.card("Country comparison", "Leads and deals by country · confirmed, won and lost: won or lost date in " + App.periodText(state.range));
     const names = { US: "United States", UK: "United Kingdom", AU: "Australia", Other: "Country not set" };
     const columns = ["Country", "Leads created", "Open leads", "Moved to deals", "Confirmed deals", "Confirmed amount", "Won", "Lost", "Win rate"];
     const table = el("table", "ov-table");
@@ -428,7 +429,7 @@
     const header = el("header", "card-header ov-card-header");
     const heading = el("div");
     heading.append(el("h2", "card-title", "Service contribution"),
-      el("p", "card-subtitle", "Share of confirmed deals by service, closing date in " + App.periodText(state.range) + " · " + countryLabel(state)));
+      el("p", "card-subtitle", "Share of confirmed deals by service, won date in " + App.periodText(state.range) + " · " + countryLabel(state)));
     const controls = el("div", "sv-controls");
     header.append(heading, controls);
 
@@ -616,7 +617,7 @@
   /* ================= Won vs lost, activity ================= */
 
   function renderWonLost(data, state) {
-    const card = App.card("Deals won vs lost", "Closing date in " + App.periodText(state.range) + " · " + countryLabel(state));
+    const card = App.card("Deals won vs lost", "Won or lost date in " + App.periodText(state.range) + " · " + countryLabel(state));
     const header = card.querySelector(".card-header");
     header.classList.add("ov-card-header");
     const heading = el("div");
@@ -638,19 +639,28 @@
         ? [{ key: "revenue", name: "Revenue", color: "var(--blue)", format: App.formatINR }]
         : [{ key: "won", name: "Won", color: "var(--green)", format: App.formatCount },
            { key: "lost", name: "Lost", color: "var(--pink)", format: App.formatCount }];
-      const max = Math.max.apply(null, [1].concat(...months.map(function (m) {
+      // Headroom above the tallest bar; the y-axis labels sit on the three dashed gridlines.
+      const scale = App.niceScale(Math.max.apply(null, [0].concat(...months.map(function (m) {
         return series.map(function (s) { return m[s.key]; });
-      })));
+      }))), revenue);
+      const max = scale.top;
+      // One hover text per column: "10–16 Nov · ₹7.80 Cr · 1 deal" or "10–16 Nov · Won 3 (₹8.1 Cr) · Lost 1 (₹22 L)"
+      const tip = function (m) {
+        return revenue ? m.label + " · " + App.formatINR(m.revenue) + " · " + plural(m.won, "deal")
+          : m.label + " · Won " + m.won + " (" + App.formatINR(m.revenue) + ") · Lost " + m.lost + " (" + App.formatINR(m.lostValue) + ")";
+      };
 
       const plot = el("div", "ov-chart");
+      plot.appendChild(App.chartAxis(scale, revenue ? function (v) { return v ? App.formatINR(v) : "₹0"; } : App.formatCount));
       months.forEach(function (m) {
         const col = el("div", "ov-chart-col");
+        col.title = tip(m);
         const bars = el("div", "ov-chart-bars");
         series.forEach(function (s) {
           const bar = el("div", "ov-chart-bar");
           bar.style.height = (m[s.key] / max * 100) + "%";
           bar.style.background = s.color;
-          bar.title = m.label + " · " + s.name + ": " + s.format(m[s.key]);
+          bar.title = tip(m);
           bar.setAttribute("role", "img");
           bar.setAttribute("aria-label", bar.title);
           bars.appendChild(bar);
@@ -723,6 +733,24 @@
     if (key === "amount" || key === "probability") return a[key] - b[key];
     if (key === "stage") return stageOrder(a.stage) - stageOrder(b.stage);
     return String(a[key]).localeCompare(String(b[key]));
+  }
+
+  // Deals whose service amounts differ from Amount; each name opens the deal in CRM.
+  function mismatchNote(list) {
+    const n = list.length, shown = list.slice(0, 5);
+    const p = el("p", "ov-muted");
+    const line = el("span", "", n === 1 ? "1 deal has service amounts that don't match its deal Amount: "
+      : n + " deals have service amounts that don't match their deal Amount: "); // one piece of text in the warning pill
+    shown.forEach(function (d, i) {
+      if (i) line.append(", ");
+      const link = button("ov-link", d.name);
+      link.addEventListener("click", function () { openRecord("Deals", d.id); });
+      line.appendChild(link);
+    });
+    if (n > shown.length) line.append(" and " + (n - shown.length) + " more");
+    line.append(". Totals use the service amounts, as shown on the deal page.");
+    p.appendChild(line);
+    return p;
   }
 
   function openRecord(entity, id) {
@@ -815,7 +843,7 @@
 
     const header = el("header", "card-header ov-card-header");
     const heading = el("div");
-    heading.append(el("h2", "card-title", "Confirmed deals"), el("p", "card-subtitle", "Closed-won, closing date in " +
+    heading.append(el("h2", "card-title", "Confirmed deals"), el("p", "card-subtitle", "Closed-won, won date in " +
       App.periodText(state.range) + " · click a row to open the deal · " + countryLabel(state)));
     const deals = data.confirmedDeals;
     const viewAll = button("btn-outline");

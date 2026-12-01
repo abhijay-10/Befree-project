@@ -71,7 +71,7 @@ window.Data = (function () {
 
   // Last entry collects confirmed amounts whose source matches no channel, so the channels add up to the total.
   const OTHER_CHANNEL = "Other / not set";
-  const CHANNELS = ["Email", "Webinars", "Events", "LinkedIn Organic", "LinkedIn Ads", "Google Ads", "Website", "Social Media", OTHER_CHANNEL];
+  const CHANNELS = ["Email", "Webinars", "Events", "LinkedIn Organic", "LinkedIn Ads", "Google Ads", "Web Form", "Social Media", OTHER_CHANNEL];
 
   /* ================= Helpers ================= */
 
@@ -136,7 +136,7 @@ window.Data = (function () {
 
   const SLA_MINUTES = 60;
   const STUCK_DAYS = 30;
-  const LEAD_SOURCES = ["Website", "Google Ads", "LinkedIn Ads", "Email", "Webinars", "Events"];
+  const LEAD_SOURCES = ["Web Form", "Google Ads", "LinkedIn Ads", "Email", "Webinars", "Events"];
 
   /* ================= Added cards: calculations ================= */
 
@@ -175,23 +175,47 @@ window.Data = (function () {
   }
 
   /*
-   * How one deal's amount is shared between its services (worked out once per deal, in toDeal):
-   * the per-service amount fields when every service has one and they add up exactly to Amount;
-   * otherwise Amount split equally. Either way the parts add up exactly to the deal amount.
+   * The one amount rule, used by every card: a deal's amount in ₹ and its share per service (worked out once
+   * per deal, in toDeal). getDealAmountINR(row, serviceKeys):
+   * - Currency: Zoho's Exchange_Rate is foreign units per 1 home unit, so ₹ = value ÷ Exchange_Rate. A deal in
+   *   another currency with no rate is not added anywhere (unconverted) and is reported instead.
+   * - Services: when any service amount field is filled, the deal counts as the SUM of its service amounts, as on
+   *   the deal page (an empty one counts as ₹0); serviceMismatch marks a sum that differs from Amount.
+   *   Only when no service amount is filled is Amount split equally between the services.
    */
   const paise = function (v) { return Math.round(v * 100); };
-  function fitsAmount(given, rawAmount) {
-    return given.every(function (v) { return v !== null; }) &&
-      paise(given.reduce(function (t, v) { return t + v; }, 0)) === paise(rawAmount);
+  function getDealAmountINR(r, serviceKeys) {
+    const number = function (v) { return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v); };
+    const rawAmount = number(r.Amount);
+    const rate = Number(r.Exchange_Rate);
+    const unconverted = !!text(r.Currency) && !(rate > 0);
+    const home = function (v) { return Math.round((rate > 0 ? v / rate : v) * 100) / 100; };
+    const crmAmount = rawAmount === null || unconverted ? 0 : home(rawAmount);
+    const given = serviceKeys.map(function (k) { return SERVICE_AMOUNT_FIELDS[k] ? number(r[SERVICE_AMOUNT_FIELDS[k]]) : null; });
+    if (!unconverted && given.some(function (v) { return v !== null; })) {
+      const parts = given.map(function (v) { return home(v || 0); });
+      const sum = given.reduce(function (t, v) { return t + (v || 0); }, 0);
+      return { amount: parts.reduce(function (t, v) { return t + paise(v); }, 0) / 100, crmAmount: crmAmount, parts: parts,
+        unconverted: false, noAmount: false, serviceAmountsUsed: true, serviceMismatch: rawAmount === null || paise(sum) !== paise(rawAmount) };
+    }
+    return { amount: crmAmount, crmAmount: crmAmount, parts: splitAmount(crmAmount, serviceKeys.length),
+      unconverted: unconverted, noAmount: rawAmount === null, serviceAmountsUsed: false, serviceMismatch: false };
   }
-  // Converts each part to ₹ to the paisa; any rounding difference goes to the largest part, so they add up to `total`.
-  function convertParts(given, total, home) {
-    const parts = given.map(function (v) { return paise(home(v)); });
-    const diff = paise(total) - parts.reduce(function (t, v) { return t + v; }, 0);
-    let big = 0;
-    parts.forEach(function (v, i) { if (v > parts[big]) big = i; });
-    parts[big] += diff;
-    return parts.map(function (v) { return v / 100; });
+
+  /*
+   * The one won-date rule, used by every won / lost card: the day a closed deal counts as won or lost.
+   * The Won_Date (won) or Lost_Date (lost) field when it exists and is filled, else the Closing Date.
+   * A closed deal cannot be won after today, so a date still in the future counts as today.
+   */
+  const WON_DATE_FIELD = "Won_Date", LOST_DATE_FIELD = "Lost_Date";
+  function getWonDate(r, group, close, today) {
+    if (group !== "confirmed" && group !== "lost") return { date: null, source: null };
+    const field = group === "confirmed" ? WON_DATE_FIELD : LOST_DATE_FIELD;
+    const own = toDate(day(r[field])) ? day(r[field]) : null;
+    const date = own || (toDate(close) ? close : null);
+    if (!date) return { date: null, source: null };
+    const t = today || localDay(new Date());
+    return { date: date > t ? t : date, source: own ? field : "Closing_Date" };
   }
 
   // A deal's share of each service; in deal counts it is 1/n per service, so a deal counts once in total.
@@ -234,60 +258,77 @@ window.Data = (function () {
   }
 
   /*
-   * The selected period cut into slots for the Overview charts, so the bars add up exactly to the period:
-   * Last 7 days = 7 × 1 day, Last 30 days = 6 × 5 days, Last 90 days = 6 × 15 days, Last 12 months = calendar
-   * months (the first one starts with the period), All time = calendar years from `first`. A custom range is cut
-   * into days (up to 14 days), 6 equal parts (up to 120 days) or calendar months. Each slot is [from, to);
-   * the first slot of All time has no start and the last slot ends where the period ends.
+   * The selected period cut into buckets for the period charts (Revenue trend, Deals won vs lost, Leads), so the
+   * bars add up exactly to the period. Every bucket is [from, to), in date order; an empty one is 0.
+   * Last 7 days = one per day. Last 30 days = one per week of 7 days, the last ending today ("24–30 Nov") and the
+   * first one shorter. Last 90 days and Last 12 months = calendar months, the first one starting with the period.
+   * All time = calendar months from `first`, or calendar years when that would be more than 24 months.
+   * A custom range: days (up to 14 days), weeks ending on its last day (up to 62 days), else calendar months.
+   * The first bucket of All time has no start, and the last bucket of a preset ends where the period ends.
    */
-  const SLOT_DAYS = { "7d": 1, "30d": 5, "90d": 15 };
+  const addDays = function (date, n) { return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n); };
+  const dayLabel = function (date) { return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
+  const monthLabel = function (date, withYear) {
+    return date.toLocaleString("en-US", { month: "short" }) + (withYear ? " " + String(date.getFullYear()).slice(2) : "");
+  };
+  // "3–9 Nov", "27 Oct–2 Nov", or "30 Nov" for a single day; `last` is the last day included.
+  function spanLabel(from, last) {
+    if (from.getTime() === last.getTime()) return dayLabel(from);
+    const sameMonth = from.getMonth() === last.getMonth() && from.getFullYear() === last.getFullYear();
+    return (sameMonth ? String(from.getDate()) : dayLabel(from)) + "–" + dayLabel(last);
+  }
+  function daySlots(start, end) {
+    const slots = [];
+    for (let from = start; from < end; from = addDays(from, 1)) slots.push({ from: from, to: addDays(from, 1), label: dayLabel(from) });
+    return slots;
+  }
+  function weekSlots(start, end) {
+    const slots = [];
+    for (let to = end; to > start;) {
+      const from = addDays(to, -7) < start ? start : addDays(to, -7);
+      slots.unshift({ from: from, to: to, label: spanLabel(from, addDays(to, -1)) });
+      to = from;
+    }
+    return slots;
+  }
+  function monthSlots(start, end, withYear) {
+    const slots = [];
+    for (let m = new Date(start.getFullYear(), start.getMonth(), 1); m < end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
+      const next = new Date(m.getFullYear(), m.getMonth() + 1, 1);
+      slots.push({ from: m < start ? start : m, to: next < end ? next : end, label: monthLabel(m, withYear) });
+    }
+    return slots;
+  }
   function periodSlots(range, first, now) {
     const d = now || new Date();
     const p = periodOf(range);
     if (p.key === "custom") return customSlots(p);
     range = p.key;
-    const start = periodStart(range, d);
-    const slots = [];
-    if (SLOT_DAYS[range]) {
-      const step = SLOT_DAYS[range], count = RANGE_DAYS[range] / step;
-      for (let i = 0; i < count; i++) {
-        const from = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i * step);
-        slots.push({ from: from, to: new Date(from.getFullYear(), from.getMonth(), from.getDate() + step),
-                     label: from.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) });
+    const start = periodStart(range, d), end = addDays(new Date(d.getFullYear(), d.getMonth(), d.getDate()), 1);
+    let slots;
+    if (range === "7d") slots = daySlots(start, end);
+    else if (range === "30d") slots = weekSlots(start, end);
+    else if (range === "90d") slots = monthSlots(start, end, false);
+    else if (range === "12m") slots = monthSlots(start, end, true);
+    else {
+      const from = first && first < d ? first : d;
+      const months = (d.getFullYear() - from.getFullYear()) * 12 + d.getMonth() - from.getMonth() + 1;
+      if (months <= 24) slots = monthSlots(new Date(from.getFullYear(), from.getMonth(), 1), end, true);
+      else {
+        slots = [];
+        for (let y = from.getFullYear(); y <= d.getFullYear(); y++) slots.push({ from: new Date(y, 0, 1), to: new Date(y + 1, 0, 1), label: String(y) });
       }
-    } else if (range === "12m") {
-      for (let m = new Date(start.getFullYear(), start.getMonth(), 1); m <= d; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
-        slots.push({ from: m < start ? start : m, to: new Date(m.getFullYear(), m.getMonth() + 1, 1),
-                     label: m.toLocaleString("en-US", { month: "short" }) + " " + String(m.getFullYear()).slice(2) });
-      }
-    } else {
-      const last = d.getFullYear(), firstYear = Math.min(first ? first.getFullYear() : last, last);
-      for (let y = firstYear; y <= last; y++) {
-        slots.push({ from: y === firstYear ? null : new Date(y, 0, 1), to: new Date(y + 1, 0, 1), label: String(y) });
-      }
+      slots[0].from = null;
     }
     if (slots.length) slots[slots.length - 1].to = null;
     return slots;
   }
   function customSlots(p) {
-    const add = function (date, n) { return new Date(date.getFullYear(), date.getMonth(), date.getDate() + n); };
-    const dayLabel = function (date) { return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" }); };
-    const slots = [];
-    if (p.days > 120) {
-      for (let m = new Date(p.from.getFullYear(), p.from.getMonth(), 1); m < p.to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
-        const next = new Date(m.getFullYear(), m.getMonth() + 1, 1);
-        slots.push({ from: m < p.from ? p.from : m, to: next < p.to ? next : p.to,
-                     label: m.toLocaleString("en-US", { month: "short" }) + " " + String(m.getFullYear()).slice(2) });
-      }
-      return slots;
-    }
-    const step = p.days <= 14 ? 1 : Math.ceil(p.days / 6);
-    for (let from = p.from; from < p.to; from = add(from, step)) {
-      const to = add(from, step);
-      slots.push({ from: from, to: to < p.to ? to : p.to, label: dayLabel(from) });
-    }
-    return slots;
+    if (p.days <= 14) return daySlots(p.from, p.to);
+    if (p.days <= 62) return weekSlots(p.from, p.to);
+    return monthSlots(p.from, p.to, true);
   }
+
   // Earliest date in the CRM rows (deal created or closed, lead created), where the All time slots begin.
   function firstDate(rows) {
     let first = null;
@@ -342,7 +383,7 @@ window.Data = (function () {
       leads: fresh ? fresh.length : null,
       mktLeads: marketingLeads ? marketingLeads.length : null,
       mktMoved: marketingLeads ? marketingLeads.filter(function (l) { return l.toDeal; }).length : null,
-      webLeads: fresh ? fresh.filter(function (l) { return channelOf(l) === "Website"; }).length : null,
+      webLeads: fresh ? fresh.filter(function (l) { return channelOf(l) === "Web Form"; }).length : null,
       byChannel: CHANNELS.map(function (c) {
         const mine = (fresh || []).filter(function (l) { return channelOf(l) === c; });
         return { channel: c, leads: mine.length, moved: mine.filter(function (l) { return l.toDeal; }).length,
@@ -894,7 +935,7 @@ window.Data = (function () {
   const CHANNEL_ALIASES = {
     "webinar": "Webinars", "event": "Events", "trade show": "Events", "conference": "Events",
     "linkedin": "LinkedIn Organic", "linkedin ad": "LinkedIn Ads", "google adwords": "Google Ads", "adwords": "Google Ads",
-    "web site": "Website", "web form": "Website", "webform": "Website", "web download": "Website", "facebook": "Social Media", "twitter": "Social Media"
+    "website": "Web Form", "web site": "Web Form", "webform": "Web Form", "web download": "Web Form", "facebook": "Social Media", "twitter": "Social Media"
   };
   const MQL_STATUSES = ["mql", "marketing qualified", "sql", "sales qualified"]; // TODO: Lead_Status values
   const SQL_STATUSES = ["sql", "sales qualified"];
@@ -942,15 +983,15 @@ window.Data = (function () {
   function channelName(v) {
     const key = String(v || "").trim().toLowerCase();
     if (!key) return null;
-    // Any web form spelling ("Web Form", "Web-form", "Website Form") is the Website channel
-    if (/^web\s*-?\s*(site\s*)?forms?$/.test(key)) return "Website";
+    // Any web form spelling ("Web Form", "Web-form", "Website Form") is the Web Form channel
+    if (/^web\s*-?\s*(site\s*)?forms?$/.test(key)) return "Web Form";
     return CHANNELS.find(function (c) { return c.toLowerCase() === key; }) || CHANNEL_ALIASES[key] || null;
   }
   // A record from the website enquiry form, even when its Lead Source is empty or another value
   const WEB_ENQUIRY = /services?\s+requested\s*(?:\(\d+\))?\s*:/i;
   const fromWebForm = function (r) { return WEB_ENQUIRY.test(String((r && r.Description) || "")); };
   function sourceOf(r) {
-    return channelName(r.Lead_Source) || (fromWebForm(r) ? "Website" : null);
+    return channelName(r.Lead_Source) || (fromWebForm(r) ? "Web Form" : null);
   }
   function countryCode(v) {
     const key = String(v || "").trim().toLowerCase();
@@ -1011,14 +1052,10 @@ window.Data = (function () {
   function toDeal(r) {
     const stage = stageName(r.Stage);
     const services = [].concat(r[SERVICE_FIELD] || []).map(text).filter(function (s) { return s && s !== "-None-"; });
-    // Amounts are converted to the home currency (₹): Zoho's Exchange_Rate is foreign units per 1 home unit.
-    // A deal in another currency without a rate is not added anywhere and is reported instead.
-    const number = function (v) { return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v); };
-    const rawAmount = number(r.Amount);
-    const rate = Number(r.Exchange_Rate);
-    const unconverted = !!text(r.Currency) && !(rate > 0);
-    const home = function (v) { return Math.round((rate > 0 ? v / rate : v) * 100) / 100; };
-    const amount = rawAmount === null || unconverted ? 0 : home(rawAmount);
+    const keys = unique(services.map(serviceKey));
+    const serviceKeys = keys.length ? keys : [OTHER.key];
+    // ₹ amount and per-service parts: the one amount rule (getDealAmountINR), so every card adds up the same.
+    const money = getDealAmountINR(r, serviceKeys);
     const bucket = stageBucket(stage);
     const group = dealGroup(stage);
     const deal = {
@@ -1031,10 +1068,11 @@ window.Data = (function () {
       contact: text(r.Contact_Name),
       country: null, // set by setCountries
       service: services.join(", "),
-      serviceKeys: unique(services.map(serviceKey)),
-      amount: amount,
-      noAmount: rawAmount === null,
-      unconverted: unconverted,
+      serviceKeys: serviceKeys,
+      amount: money.amount,
+      crmAmount: money.crmAmount, // Amount alone, in ₹ (differs from amount only when service amounts are used)
+      noAmount: money.noAmount,
+      unconverted: money.unconverted,
       currency: text(r.Currency),
       stage: stage,
       group: group,
@@ -1050,21 +1088,16 @@ window.Data = (function () {
       lastActivityDate: day(r.Last_Activity_Time || r.Modified_Time || r.Created_Time),
       stageEnteredDate: day(r.Stage_Entered_Date || r.Stage_Modified_Time)
     };
-    if (!deal.serviceKeys.length) deal.serviceKeys = [OTHER.key];
-    // Per-service amounts are checked against Amount in the deal's own currency, then converted like Amount.
-    const given = deal.serviceKeys.map(function (k) { return SERVICE_AMOUNT_FIELDS[k] ? number(r[SERVICE_AMOUNT_FIELDS[k]]) : null; });
-    const anyGiven = given.some(function (v) { return v !== null; });
-    deal.serviceAmountsUsed = anyGiven && rawAmount !== null && !unconverted && fitsAmount(given, rawAmount);
-    // Set but not adding up to Amount: the Deals widget shows their sum, CRM reports show Amount.
-    deal.serviceMismatch = anyGiven && !deal.serviceAmountsUsed;
-    deal.parts = deal.serviceAmountsUsed ? convertParts(given, amount, home) : splitAmount(amount, deal.serviceKeys.length);
+    deal.serviceAmountsUsed = money.serviceAmountsUsed;
+    // Service amounts set but not adding up to Amount: counted as their sum (as on the deal page) and named in the banner.
+    deal.serviceMismatch = money.serviceMismatch;
+    deal.parts = money.parts;
     deal.source = OTHER_CHANNEL; // set by tagChannels
     deal.channels = [];
-    // A closed deal is dated by its Closing Date, as CRM reports do. A closed deal whose Closing Date is
-    // still in the future was closed by today, so it counts as today.
-    const planned = toDate(deal.close);
-    const today = localDay(new Date());
-    deal.closedOn = isOpen(deal) || !planned ? null : deal.close > today ? today : deal.close;
+    // The day a closed deal counts as won or lost: the one won-date rule (getWonDate).
+    const closed = getWonDate(r, isOpen(deal) ? null : group, deal.close);
+    deal.closedOn = closed.date;
+    deal.closedOnSource = closed.source; // "Won_Date", "Lost_Date" or "Closing_Date"
     return deal;
   }
 
@@ -1166,7 +1199,7 @@ window.Data = (function () {
     const leadSource = new Map();
     (leads || []).forEach(function (l) { if (l.detail && l.detail.deal) leadSource.set(l.detail.deal, sourceOf(l)); });
     deals.forEach(function (d) {
-      d.source = channelName(d.leadSource) || (d.webForm ? "Website" : null) || leadSource.get(d.id) ||
+      d.source = channelName(d.leadSource) || (d.webForm ? "Web Form" : null) || leadSource.get(d.id) ||
         channelName(campaignType.get(d.campaignId)) || OTHER_CHANNEL;
       d.channels = Array.from(new Set((touches.get(d.contactId) || []).filter(function (t) {
         const age = (d.created - t.date) / 864e5;
@@ -1300,7 +1333,7 @@ window.Data = (function () {
     const status = function (list) {
       return function (r) { return list.indexOf(String(r[FIELDS.lead.status] || "").toLowerCase()) !== -1; };
     };
-    const fromWeb = function (r) { return sourceOf(r) === "Website"; };
+    const fromWeb = function (r) { return sourceOf(r) === "Web Form"; };
     const sourcedDeals = deals.filter(function (d) { return d.created && within(d.created, since, until) && d.source !== OTHER_CHANNEL; });
 
     function windowMetrics(from, to) {
@@ -1560,10 +1593,11 @@ window.Data = (function () {
     };
     flag(function (d) { return d.unconverted; }, "in another currency with no exchange rate (not added)");
     flag(function (d) { return d.noAmount && d.group !== "lost"; }, "with no amount (counted as ₹0)");
-    flag(function (d) { return d.group === "confirmed" && !d.closedOn; }, "won with no closing date (not in any period)");
+    flag(function (d) { return d.group === "confirmed" && !d.closedOn; }, "won with no won date or closing date (not in any period)");
     flag(function (d) { return d.group === "unconfirmed" && d.bucket === null; }, "at a stage with no % bucket (shown as Not mapped)");
-    flag(function (d) { return d.serviceMismatch && d.group !== "lost"; },
-      "whose service amounts do not add up to Amount (split equally; the deal page shows their sum instead)");
+    // Service amounts that differ from Amount are not a read problem: those deals get their own banner line.
+    const mismatches = deals.filter(function (d) { return d.serviceMismatch && d.group !== "lost"; })
+      .map(function (d) { return { id: d.id, name: d.name }; });
 
     // Converted leads have left the Leads list, so they are read separately.
     const isConverted = function (l) {
@@ -1612,7 +1646,7 @@ window.Data = (function () {
 
     const rows = {
       deals: deals, accounts: results[1], contacts: results[2], campaigns: results[3], leads: leads, convertedKnown: convertedKnown,
-      activity: results[6], targets: results[7], firstTouch: firstTouch, problems: problems
+      activity: results[6], targets: results[7], firstTouch: firstTouch, problems: problems, mismatches: mismatches
     };
     setCountries(rows, dealRows);
     rows.touches = await buildTouches(rows.campaigns, rows.contacts, rows.deals);
@@ -1620,14 +1654,15 @@ window.Data = (function () {
     return rows;
   }
 
-  // Filters reuse the rows just read. Refresh, or two minutes, reads them again.
-  let cached = null, cachedAt = 0;
+  // Filters reuse the rows just read. Refresh, two minutes, or a new day reads them again.
+  let cached = null, cachedAt = 0, cachedDay = "";
   function reset() { cached = null; }
   function currentRows() {
-    if (!cached || Date.now() - cachedAt > 120000) {
+    if (!cached || Date.now() - cachedAt > 120000 || cachedDay !== localDay(new Date())) {
       const job = fetchRows();
       cached = job;
       cachedAt = Date.now();
+      cachedDay = localDay(new Date());
       job.catch(function () { if (cached === job) cached = null; });
     }
     return cached;
@@ -1641,6 +1676,7 @@ window.Data = (function () {
     const without = rows.deals.some(function (d) { return !d.country; }) || (rows.leads || []).some(function (l) { return !l.code; });
     data.countries = raws.map(countryRow).filter(function (c) { return c.code !== OTHER_COUNTRY || without; });
     data.problems = rows.problems;
+    data.mismatches = rows.mismatches;
     // Figures per country, to compare with a CRM report (open the browser console).
     console.table(summary(raws));
     return data;
@@ -1691,11 +1727,15 @@ window.Data = (function () {
     loadData: loadData,
     reset: reset,
     // For the Node tests only.
+    // The shared rules every card uses (also handy for checking one deal from the console)
+    getDealAmountINR: getDealAmountINR,
+    getWonDate: getWonDate,
     _test: {
       toDeal: toDeal, setCountries: setCountries, liveRaw: liveRaw, build: build, countryRow: countryRow,
       stageBucket: stageBucket, dealGroup: dealGroup, splitAmount: splitAmount, serviceParts: serviceParts,
       serviceTotals: serviceTotals, summary: summary, localDay: localDay, OTHER_COUNTRY: OTHER_COUNTRY, sourceOf: sourceOf,
-      pickDeals: pickDeals, periodStart: periodStart, periodSlots: periodSlots, periodOf: periodOf, tagChannels: tagChannels, optionBlock: optionBlock
+      pickDeals: pickDeals, periodStart: periodStart, periodSlots: periodSlots, periodOf: periodOf, tagChannels: tagChannels, optionBlock: optionBlock,
+      getDealAmountINR: getDealAmountINR, getWonDate: getWonDate
     }
   };
 })();

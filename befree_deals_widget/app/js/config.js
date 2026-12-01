@@ -2,7 +2,7 @@
 (function (root) {
   const C = {
     // Shown at the bottom of the widget, so you can see which code Zoho is serving. Change it with each upload.
-    version: '2026-12-01b · Befree pipeline',
+    version: '2026-12-01c · Befree pipeline',
 
     // DEALS MODULE: field API names taken from your CRM
     deal: {
@@ -50,7 +50,18 @@
     // R8a
     // Fill in your real staff, for example { id: 'zoho user id', name: 'Full name', role: 'BDM', country: 'UK' }.
     // Roles: Admin, BDM, BDE, Marketing. Used to suggest who should follow up a lead.
-    users: [],
+    users: [
+      // R8a sample owners. Routing shows the name and role only, so no Zoho user ID is needed.
+      // Country: AU, UK or US (the same codes as the lead's country). Admin and Marketing have no country.
+      { name: 'RevOps', role: 'Admin', country: null },
+      { name: 'Sam', role: 'BDM', country: 'UK' },
+      { name: 'Tina', role: 'BDE', country: 'UK' },
+      { name: 'Brad', role: 'BDM', country: 'US' },
+      { name: 'Cooper', role: 'BDE', country: 'US' },
+      { name: 'Ross', role: 'BDM', country: 'AU' },
+      { name: 'Rick', role: 'BDE', country: 'AU' },
+      { name: 'Marketing', role: 'Marketing', country: null }
+    ],
 
     // R2. Befree's pipeline: the only stages the widget shows and moves through, in this order.
     // Matched to the CRM Stage field without spaces, hyphens or capitals, so "Closed Won" in CRM is Closed-won here.

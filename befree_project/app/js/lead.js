@@ -74,7 +74,7 @@
   function scale(value) {
     return '<div class="scale" aria-hidden="true">' + ['Cold', 'Warm', 'Hot'].map(x => `<span class="${x.toLowerCase()} ${x === value ? 'on' : ''}"><i></i>${x}</span>`).join('') + '</div>';
   }
-  const sourceName = v => /^web\s*-?\s*(site\s*)?forms?$/i.test(String(v).trim()) ? 'Website' : v;
+  const sourceName = v => /^(web\s*-?\s*(site\s*)?forms?|website)$/i.test(String(v).trim()) ? 'Web Form' : v;
   const allLeads = () => ui.list;
   const hue = s => [...String(s)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7); // a steady colour per name
 
@@ -116,13 +116,7 @@
         : `<input name="${f.key}" type="${f.type}" value="${esc(v)}" ${f.type === 'number' ? 'min="0" step="any"' : 'maxlength="255"'} ${req}>`;
       return `<label>${esc(f.label)}${input}</label>`;
     };
-    let owner = '';
-    if (R.can(V.user, 'owner') && ui.users) {
-      const now = V.account.ownerId || V.account.owner, list = ui.users.some(u => u.id === now) ? ui.users : [{ id: now, name: V.account.owner }].concat(ui.users);
-      const pick = 'owner' in d ? d.owner : now;
-      owner = `<label>Owner<select name="owner">${list.map(u => `<option value="${esc(u.id)}" ${u.id === pick ? 'selected' : ''}>${esc(u.name)}</option>`).join('')}</select></label>`;
-    }
-    return `<form data-form="edit"><div class="fields">${V.editable.map(field).join('')}${owner}</div><div class="row end"><button class="primary">Save changes</button><button type="button" data-do="cancelEdit">Cancel</button></div></form>`;
+    return `<form data-form="edit"><div class="fields">${V.editable.map(field).join('')}</div><div class="row end"><button class="primary">Save changes</button><button type="button" data-do="cancelEdit">Cancel</button></div></form>`;
   }
   function tabBar() {
     if (!V.notes) return '';
@@ -140,10 +134,8 @@
   }
   function tasksBlock() {
     if (V.problems.tasks) return block('Tasks', problem('tasks'));
-    const add = R.isOptedOut(V.contact) ? '<p class="mute">Email opted out. New tasks are blocked.</p>'
-      : '<form class="add task" data-form="task"><input name="subject" placeholder="Task" aria-label="Task" maxlength="200" required><input type="date" name="due" aria-label="Due date" required><button class="primary">Add task</button></form>';
     const list = V.tasks.slice().sort((a, b) => b.open - a.open || R.toDate(a.due || '9999-01-01') - R.toDate(b.due || '9999-01-01'));
-    return block('Tasks', add + (list.length ? '<ul class="tasks">' + list.map(t => `<li class="${t.open ? '' : 'closed'}"><span><b>${esc(t.type)}</b><small>${esc(t.owner)}${t.due ? (t.owner ? ', ' : '') + 'due ' + date(t.due) : ''} ${t.open && t.due && R.daysBetween(t.due, V.now) > 0 ? pill('Overdue', 'bad') : ''}</small></span>${t.open ? `<button data-close="${esc(t.id)}">Complete</button>` : pill('Completed', 'good')}</li>`).join('') + '</ul>' : '<p class="mute">No tasks.</p>'));
+    return taskCard(list); // header with Assign to, the add form, then the list
   }
   // Shown until Touches exists: what CRM already knows about this lead
   function activityBlock() {
@@ -268,10 +260,6 @@
     return block('Touch timeline', all.length ? '<ul class="timeline">' + show.map(t => `<li class="${R.isHighIntent(t) ? 'high' : ''}"><time>${date(t.date)}</time><span><b>${esc(t.type)}</b> ${R.isHighIntent(t) ? pill('High intent', 'hot') : ''}</span><span>${esc(t.channel)}</span><span class="mute">${t.contactId === V.contact.id ? 'This contact' : esc(t.contactName)}</span></li>`).join('') + '</ul>' +
       (all.length > 6 ? `<button class="link" data-do="touches">${ui.allTouches ? 'Show fewer' : 'Show all ' + all.length}</button>` : '') : '<p class="mute">No touches recorded.</p>');
   }
-  function ownerBlock() {
-    const name = V.account.owner || 'Unassigned';
-    return block('Lead owner', `<div class="owner"><span class="face" style="--h:${hue(name)}" aria-hidden="true">${esc(initials(name))}</span><span><b>${esc(name)}</b><small>Owns this lead in CRM</small></span></div>`);
-  }
   function dealBlock() {
     if (V.problems.deals) return block('Linked deals', problem('deals'));
     const ds = R.visibleDeals(V);
@@ -317,7 +305,7 @@
     if (a.state === 'loading') return card('<div class="ai-wait"><p class="mute" role="status">Reading this lead and writing the summary</p><i></i><i></i><i></i></div>');
     if (a.state === 'error') return card(`<p class="note bad" role="alert">${esc(a.error)}</p>`);
     const s = a.data, seg = R.segment(V.account.staff);
-    const facts = [['Company', nameCase(V.account.name)], ['Job title', V.contact.title], ['Country', V.account.country], ['Segment', seg.code ? seg.label : ''], ['Owner', V.account.owner], ['Service', (V.contact.services || []).join(', ')], [V.contact.lifecycle ? 'Lifecycle' : 'Status', V.contact.lifecycle || V.contact.status]]
+    const facts = [['Company', nameCase(V.account.name)], ['Job title', V.contact.title], ['Country', V.account.country], ['Segment', seg.code ? seg.label : ''], ['Service', (V.contact.services || []).join(', ')], [V.contact.lifecycle ? 'Lifecycle' : 'Status', V.contact.lifecycle || V.contact.status]]
       .concat((V.details || []).filter(d => ['Lead source', 'Industry', 'Rating', 'Employees'].includes(d[0])))
       .filter(x => x[1] !== null && x[1] !== undefined && x[1] !== '');
     const points = (list, cls, mark, none) => list.length ? `<ul class="ai-list ${cls}">` + list.map(x => `<li>${icon(mark)}<span>${esc(x)}</span></li>`).join('') + '</ul>' : `<p class="mute">${none}</p>`;
@@ -485,7 +473,7 @@
     if (ui.form === 'convert' && ui.conv) return convertForm();
     if (ui.form === 'invite') {
       const m = R.latestMeeting(V);
-      return `<div class="panel"><p><b>Send the meeting invitation${m.invited ? ' again' : ''}?</b></p><p>To ${esc(nameCase(V.contact.name))} (${esc(V.contact.email)}), for the meeting on ${time(m.start)}.</p><p class="mute">CRM emails the client an invitation and adds them to the meeting.</p><button class="primary" data-do="invite">Send invitation</button> <button data-do="cancel">Cancel</button></div>`;
+      return `<div class="panel"><p><b>Send the meeting invitation${m.invited ? ' again' : ''}?</b></p><p>To ${esc(nameCase(V.contact.name))} (${esc(V.contact.email || V.contact.secondaryEmail)}), for the meeting on ${time(m.start)}.</p><p class="mute">CRM emails the client an invitation and adds them to the meeting.</p><button class="primary" data-do="invite">Send invitation</button> <button data-do="cancel">Cancel</button></div>`;
     }
     if (ui.form === 'book' || ui.form === 'resched') return `<form class="panel" data-form="${ui.form}"><label>${ui.form === 'book' ? 'Meeting' : 'New meeting'} date and time<input type="datetime-local" name="start" required></label><button class="primary">${ui.form === 'book' ? 'Book meeting' : 'Reschedule'}</button> <button type="button" data-do="cancel">Cancel</button></form>`;
     return '';
@@ -497,7 +485,7 @@
     $('#app').classList.toggle('fresh', ui.shown !== ui.id);
     $('#app').innerHTML = '<div class="hero' + (ui.shown === ui.id ? '' : ' enter') + '">' + header() + journey() + actions() + '</div>' + (ui.msg ? `<p class="note ${ui.bad ? 'bad' : 'good'}" role="status">${esc(ui.msg)}</p>` : '') +
       '<div id="dup" role="alert"></div><div id="ai" aria-live="polite"></div><div class="stats"><div id="heat">' + temperatureBlock(t) + '</div>' + (R.can(V.user, 'task') ? taskBlock(t) : '') + meetingBlock() + '</div>' +
-      '<div class="cols"><div class="stack"><div>' + tabBar() + (V.notes && ui.tab === 'notes' ? notesBlock() : V.notes && ui.tab === 'tasks' ? tasksBlock() : touchBlock()) + '</div>' + servicesBlock() + ownerBlock() + optOutBlock() + '</div><div class="stack">' + detailBlock() + dealBlock() + '</div></div>';
+      '<div class="cols"><div class="stack"><div>' + tabBar() + (V.notes && ui.tab === 'notes' ? notesBlock() : V.notes && ui.tab === 'tasks' ? tasksBlock() : touchBlock()) + '</div>' + servicesBlock() + optOutBlock() + '</div><div class="stack">' + detailBlock() + dealBlock() + '</div></div>';
     ui.shown = ui.id;
     drawDup();
     drawAi();
@@ -508,7 +496,7 @@
     const list = allLeads();
     if (!list || (db.live && !ui.rail)) return;
     $('#rail').hidden = false;
-    if (!$('#find')) $('#rail').innerHTML = '<div class="rail-top"><div class="rail-head"><p>Leads <span id="count"></span></p><button class="mini" data-do="refresh" aria-label="Refresh leads" title="Refresh leads">' + icon('sync') + '</button><button class="mini primary" id="newLead" data-do="newLead">' + icon('plus') + 'New</button></div><input id="find" type="search" placeholder="Search name or company" aria-label="Search name or company"><div class="filters"><select id="status" aria-label="Filter by status"></select><select data-filter="country" aria-label="Filter by country"></select><select data-filter="service" aria-label="Filter by service"></select><select data-filter="source" aria-label="Filter by lead source"></select></div></div><div id="leads"></div>';
+    if (!$('#find')) $('#rail').innerHTML = '<div class="rail-top"><div class="rail-head"><p>Leads <span id="count"></span></p><button class="mini" data-do="refresh" aria-label="Refresh leads" title="Refresh leads">' + icon('sync') + '</button><button class="mini primary" id="newLead" data-do="newLead">' + icon('plus') + 'New</button></div><input id="find" type="search" placeholder="Search name or company" aria-label="Search name or company"><div class="filters"><select id="status" aria-label="Filter by status"></select><select data-filter="country" aria-label="Filter by country"></select><select data-filter="service" aria-label="Filter by service"></select><div class="lsf"><select data-filter="source" aria-label="Filter by lead source" hidden tabindex="-1"></select><button type="button" class="lsf-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by lead source"><span class="lsf-value">All lead sources</span><svg class="lsf-chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><ul class="lsf-menu" role="listbox" aria-label="Lead source" hidden></ul></div></div></div><div id="leads"></div>';
     $('#newLead').hidden = !R.can(V.user, 'newLead');
     // All statuses from CRM, with how many leads have each, so every status can be checked
     const states = [...new Set(crmStatuses().concat(list.map(c => c.status).filter(Boolean)))];
@@ -527,11 +515,13 @@
     const valuesOf = (c, k) => k === 'service' ? c.services || [] : c[k] ? [c[k]] : [];
     document.querySelectorAll('#rail [data-filter]').forEach(box => {
       const k = box.dataset.filter, all = { country: 'All countries', service: 'All services', source: 'All lead sources' }[k];
-      const found = [...new Set(list.flatMap(c => valuesOf(c, k)))].sort();
+      // Lead source: always the full list from config.js; the other filters: the values the leads have
+      const found = k === 'source' ? C.LEAD_SOURCES.slice() : [...new Set(list.flatMap(c => valuesOf(c, k)))].sort();
       if (!found.includes(pick[k])) pick[k] = '';
       if (box.dataset.key !== found.join()) { box.dataset.key = found.join(); box.innerHTML = `<option value="">${all}</option>` + found.map(x => `<option>${esc(x)}</option>`).join(''); }
       box.value = pick[k];
     });
+    sourceFilterSync();
     const shown = list.filter(c => (c.name + ' ' + c.sub).toLowerCase().includes(q) && (ui.status === 'all' || (ui.status === 'none' ? !c.status : c.status === ui.status)) && Object.keys(pick).every(k => !pick[k] || valuesOf(c, k).includes(pick[k])));
     const view = shown.slice(0, 200);
     const key = view.map(c => c.id + c.name + c.sub + c.status).join();
@@ -547,6 +537,7 @@
     const id = ui.id, v = await db.load(id, ui.user);
     if (id !== ui.id) { ui.busy = false; return; } // another lead was picked meanwhile
     V = v;
+    ui.loadedAt = Date.now();
     if (ui.ai) ui.ai.old = true;
     else if (ui.aiClosed !== id) restoreAi();
     const item = V.isLead && (ui.list || []).find(c => c.id === id); // keep the list in step with the saved lead
@@ -560,8 +551,9 @@
     if (ui.busy) return;
     ui.busy = true;
     document.querySelectorAll('#app button').forEach(b => { b.disabled = true; });
-    try { await work(); } catch (e) { return reload((failed || 'Not saved. ') + (e.message || 'Unknown error'), true).catch(fail); }
-    await reload(msg).catch(fail);
+    let result;
+    try { result = await work(); } catch (e) { return reload((failed === undefined ? 'Not saved. ' : failed) + (e.message || 'Unknown error'), true).catch(fail); }
+    await reload(typeof msg === 'function' ? msg(result) : msg).catch(fail);
   }
   // Keep what the user has typed when the screen is redrawn
   function keep() {
@@ -571,6 +563,222 @@
     const c = $('form[data-form=convert]');
     if (c) ui.convDraft = Object.fromEntries(new FormData(c));
   }
+  /* ---------- Tasks card: "Assign to" role picker (custom list over a hidden select, so the form reads it as before) ---------- */
+  const TASK_ROLES = [['BDE', 'Business Development Executive'], ['BDM', 'Business Development Manager']];
+  // Due date: today as YYYY-MM-DD (local), the earliest date that can be picked
+  const tfToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // Opens the calendar from script (keyboard, or a click that missed the input). Chrome and Edge refuse this in a
+  // cross-origin frame such as Zoho's; then the field just takes focus and the user can type or press Alt+Down.
+  function tfOpenDate(input) {
+    try { input.showPicker(); } catch (err) { input.focus(); }
+  }
+  // Reached with Tab: show the native date text so it can be typed; a mouse or touch keeps the "1 Dec 2026" look
+  let tfKeyboard = false;
+  document.addEventListener('keydown', e => { if (e.key === 'Tab') tfKeyboard = true; }, true);
+  document.addEventListener('pointerdown', () => { tfKeyboard = false; }, true);
+  document.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('tf-date')) e.target.parentNode.classList.toggle('is-typing', tfKeyboard); });
+  document.addEventListener('focusout', e => { if (e.target.classList && e.target.classList.contains('tf-date')) e.target.parentNode.classList.remove('is-typing'); });
+  const tfInitials = n => String(n || '?').trim().split(/\s+/).map(w => w.charAt(0)).filter(Boolean).slice(0, 2).join('').toUpperCase();
+  const tfSvg = (d, cls) => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  // The picker sits in the card header; its hidden select belongs to the task form through form="tfForm"
+  function taskRolePicker() {
+    const check = tfSvg('M3.5 8.5l3 3 6-7', 'tf-check');
+    return '<div class="tf-select">' +
+      '<select name="role" form="tfForm" hidden tabindex="-1" aria-hidden="true"><option value="">Select role</option>' + TASK_ROLES.map(r => `<option>${r[0]}</option>`).join('') + '</select>' +
+      '<button type="button" class="tf-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Assign to"><span class="tf-pre">Assign to</span><span class="tf-value is-empty" id="tfRoleValue">· Select role</span>' +
+      tfSvg('M4 6l4 4 4-4', 'tf-chevron') + '</button>' +
+      '<ul class="tf-menu" role="listbox" aria-label="Assign to" hidden>' +
+      TASK_ROLES.map((r, i) => `<li role="option" id="tfRole${i}" data-tf-role="${r[0]}" aria-selected="false"><span class="tf-opt"><b>${r[0]}</b><small>${r[1]}</small></span>${check}</li>`).join('') +
+      '</ul></div>';
+  }
+  // One task row: round checkbox (same complete action), title, who / role / due date, Complete on hover
+  function taskRow(t) {
+    const who = /^(.*) \((BDE|BDM)\)$/.exec(t.assigned || '') || [null, t.assigned || t.owner || '', ''];
+    const days = t.due ? R.daysBetween(t.due, V.now) : null;
+    const dueCls = !t.open || days === null ? '' : days > 0 ? ' is-overdue' : days === 0 ? ' is-today' : '';
+    const meta = [who[1] ? `<span class="tf-who"><span class="tf-avatar" aria-hidden="true">${esc(tfInitials(who[1]))}</span>${esc(who[1])}</span>` : '',
+      who[2] ? `<span class="tf-role">${who[2]}</span>` : '',
+      t.due ? `<span class="tf-due${dueCls}">Due ${date(t.due)}</span>` : ''].filter(Boolean).join('<span class="tf-dot">·</span>');
+    const check = t.open ? `<button type="button" class="tf-tick" data-close="${esc(t.id)}" aria-label="Complete ${esc(t.type)}"></button>`
+      : `<span class="tf-tick is-done" aria-label="Completed">${tfSvg('M3.5 8.5l3 3 6-7', '')}</span>`;
+    return `<li class="tf-row${t.open ? '' : ' is-closed'}">${check}<span class="tf-text"><b>${esc(t.type)}</b><small>${meta}</small></span>` +
+      (t.open ? `<button type="button" class="tf-complete" data-close="${esc(t.id)}">Complete</button>` : '<span class="tf-done">Completed</span>') + '</li>';
+  }
+  function taskCard(list) {
+    const open = list.filter(t => t.open).length, optedOut = R.isOptedOut(V.contact);
+    const head = '<div class="tf-head"><div class="tf-title"><span class="tf-icon" aria-hidden="true">' + icon('check') + '</span><div><h2>Tasks</h2>' +
+      `<p class="tf-caption">${open} open · Auto-assigned by country</p></div></div>` + (optedOut ? '' : taskRolePicker()) + '</div>';
+    const form = optedOut ? '<p class="mute tf-blocked">Email opted out. New tasks are blocked.</p>'
+      : '<p class="tf-preview assign-error" role="status" hidden></p>' +
+        '<form class="add task tf-form" id="tfForm" data-form="task">' +
+        '<label class="tf-field tf-task-field">' + tfSvg('M8 3.5v9M3.5 8h9', 'tf-lead') + '<input class="tf-task" name="subject" placeholder="Add a task…" aria-label="Task" maxlength="200" required></label>' +
+        '<div class="tf-field tf-date-field">' + icon('calendar') + '<span class="tf-date-text is-empty" aria-hidden="true">Due date</span>' +
+        `<input class="tf-date" type="date" name="due" aria-label="Due date" min="${tfToday()}" required>` +
+        '<button type="button" class="tf-date-clear" aria-label="Clear due date" tabindex="-1" hidden>×</button></div>' +
+        '<button class="primary tf-add" disabled><span class="tf-plus" aria-hidden="true">+</span>Add task</button></form>';
+    const items = list.length ? '<ul class="tasks tf-list">' + list.map(taskRow).join('') + '</ul>'
+      : '<div class="tf-empty"><span class="tf-empty-icon" aria-hidden="true">' + icon('check') + '</span><b>No tasks yet</b><span>Pick a role and add your first task.</span></div>';
+    return '<section class="tf-card" data-card="tasks">' + head + form + '<div class="tf-divider"></div>' + items + '</section>';
+  }
+  // "Will be assigned to …" under the header once a role is picked; red when nobody is mapped
+  function taskPreview(form) {
+    const p = document.querySelector('.tf-card .tf-preview'), role = form.elements.role.value;
+    if (!p) return;
+    form.dataset.tfBlocked = '';
+    if (!role) { p.hidden = true; p.textContent = ''; return; }
+    const country = String(V.account.country || '').trim(), who = R.getAssigneeByCountry(country, role);
+    p.hidden = false;
+    p.classList.toggle('is-bad', !!who.error);
+    if (who.error) {
+      form.dataset.tfBlocked = '1';
+      p.textContent = country ? 'No ' + role + ' mapped for ' + country : who.error;
+      return;
+    }
+    p.innerHTML = 'Will be assigned to <span class="tf-avatar" aria-hidden="true">' + esc(tfInitials(who.user.name)) + '</span><b>' + esc(who.user.name) + '</b> · ' + esc(who.user.role) + ' · ' + esc(country);
+  }
+  // Add task is enabled once a role is picked, someone is mapped for it, and the task is written
+  function taskFormReady(form) {
+    const btn = form.querySelector('.tf-add');
+    if (btn) btn.disabled = !(form.elements.role.value && !form.dataset.tfBlocked && form.elements.subject.value.trim());
+  }
+  function taskMenu(picker, open) {
+    const menu = picker.querySelector('.tf-menu'), trigger = picker.querySelector('.tf-trigger');
+    menu.hidden = !open;
+    trigger.setAttribute('aria-expanded', String(open));
+    picker.classList.toggle('is-open', open);
+    if (open) {
+      const items = [...menu.querySelectorAll('[role=option]')];
+      taskActive(picker, Math.max(0, items.findIndex(li => li.getAttribute('aria-selected') === 'true')));
+    } else menu.removeAttribute('aria-activedescendant');
+  }
+  function taskActive(picker, i) {
+    const items = [...picker.querySelectorAll('[role=option]')], n = (i + items.length) % items.length;
+    items.forEach((li, k) => li.classList.toggle('is-active', k === n));
+    picker.querySelector('.tf-menu').setAttribute('aria-activedescendant', items[n].id);
+    picker.querySelector('.tf-trigger').setAttribute('aria-activedescendant', items[n].id);
+    return n;
+  }
+  function taskPick(picker, role) {
+    const select = picker.querySelector('select[name=role]'), form = select.form, value = picker.querySelector('.tf-value');
+    picker.querySelectorAll('[role=option]').forEach(li => li.setAttribute('aria-selected', String(li.dataset.tfRole === role)));
+    value.textContent = '· ' + role;
+    value.classList.remove('is-empty');
+    select.value = role;
+    select.dispatchEvent(new Event('change', { bubbles: true })); // the existing role handler runs as before
+    taskMenu(picker, false);
+    picker.querySelector('.tf-trigger').focus();
+  }
+  document.addEventListener('click', e => {
+    const picker = e.target.closest('.tf-select');
+    document.querySelectorAll('.tf-select.is-open').forEach(p => { if (p !== picker) taskMenu(p, false); });
+    const dateField = e.target.closest('.tf-date-field');
+    if (dateField) {
+      const d = dateField.querySelector('input');
+      if (e.target.closest('.tf-date-clear')) { d.value = ''; d.dispatchEvent(new Event('input', { bubbles: true })); d.focus(); }
+      else if (e.target !== d) tfOpenDate(d); // a click on the input itself opens the native calendar (its picker icon covers the field)
+    }
+    if (!picker) return;
+    const li = e.target.closest('[data-tf-role]');
+    if (li) return taskPick(picker, li.dataset.tfRole);
+    if (e.target.closest('.tf-trigger')) taskMenu(picker, !picker.classList.contains('is-open'));
+  });
+  document.addEventListener('keydown', e => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('tf-date')) { e.preventDefault(); tfOpenDate(e.target); return; }
+    const picker = e.target.closest && e.target.closest('.tf-select');
+    if (!picker) return;
+    const open = picker.classList.contains('is-open'), items = [...picker.querySelectorAll('[role=option]')];
+    const at = items.findIndex(li => li.classList.contains('is-active'));
+    if (e.key === 'Escape' && open) { e.preventDefault(); taskMenu(picker, false); return; }
+    if (e.key === 'Tab' && open) { taskMenu(picker, false); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open) taskMenu(picker, true);
+      else taskActive(picker, at + (e.key === 'ArrowDown' ? 1 : -1));
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (open && at >= 0) taskPick(picker, items[at].dataset.tfRole);
+      else taskMenu(picker, true);
+    }
+  });
+  document.addEventListener('input', e => {
+    if (e.target.name === 'subject' && e.target.closest('.tf-form')) taskFormReady(e.target.form);
+    if (e.target.classList && e.target.classList.contains('tf-date')) {
+      const label = e.target.parentNode.querySelector('.tf-date-text');
+      label.textContent = e.target.value ? date(e.target.value) : 'Due date';
+      label.classList.toggle('is-empty', !e.target.value);
+      const clear = e.target.parentNode.querySelector('.tf-date-clear');
+      if (clear) clear.hidden = !e.target.value;
+    }
+  });
+
+  // "Assign to" on the Tasks card: the line under the header shows the error, without redrawing what was typed
+  function showAssignError(form, text) {
+    const p = document.querySelector('.tf-card .assign-error') || form.querySelector('.assign-error');
+    if (!p) return;
+    p.classList.add('is-bad');
+    p.textContent = text;
+    p.hidden = !text;
+  }
+  /* ---------- "All lead sources" filter: a custom list over the hidden select, which the filter reads as before ---------- */
+  function sourceFilterSync() {
+    const box = document.querySelector('#rail .lsf');
+    if (!box) return;
+    const select = box.querySelector('select'), menu = box.querySelector('.lsf-menu');
+    const opts = [...select.options].map(o => [o.value, o.textContent]);
+    const key = opts.map(o => o[0]).join('|');
+    if (menu.dataset.key !== key) {
+      menu.dataset.key = key;
+      menu.innerHTML = opts.map(([v, label], i) => `<li role="option" id="lsf${i}" data-lsf="${esc(v)}"><span>${esc(label)}</span><svg class="lsf-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></li>`).join('');
+    }
+    menu.querySelectorAll('[role=option]').forEach(li => li.setAttribute('aria-selected', String(li.dataset.lsf === select.value)));
+    const chosen = opts.find(o => o[0] === select.value);
+    box.querySelector('.lsf-value').textContent = chosen ? chosen[1] : 'All lead sources';
+    box.classList.toggle('has-value', !!select.value);
+  }
+  function sourceFilterMenu(box, open) {
+    const menu = box.querySelector('.lsf-menu'), items = [...menu.querySelectorAll('[role=option]')];
+    menu.hidden = !open;
+    box.classList.toggle('is-open', open);
+    box.querySelector('.lsf-trigger').setAttribute('aria-expanded', String(open));
+    if (open) sourceFilterActive(box, Math.max(0, items.findIndex(li => li.getAttribute('aria-selected') === 'true')));
+  }
+  function sourceFilterActive(box, i) {
+    const items = [...box.querySelectorAll('.lsf-menu [role=option]')], n = (i + items.length) % items.length;
+    items.forEach((li, k) => li.classList.toggle('is-active', k === n));
+    box.querySelector('.lsf-trigger').setAttribute('aria-activedescendant', items[n].id);
+    const menu = box.querySelector('.lsf-menu'), it = items[n]; // keep it in view inside the list only
+    if (it.offsetTop < menu.scrollTop) menu.scrollTop = it.offsetTop;
+    else if (it.offsetTop + it.offsetHeight > menu.scrollTop + menu.clientHeight) menu.scrollTop = it.offsetTop + it.offsetHeight - menu.clientHeight;
+  }
+  function sourceFilterPick(box, value) {
+    const select = box.querySelector('select');
+    sourceFilterMenu(box, false);
+    box.querySelector('.lsf-trigger').focus();
+    if (select.value === value) return;
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true })); // the existing filter handler runs as before
+  }
+  document.addEventListener('click', e => {
+    const box = e.target.closest('.lsf');
+    document.querySelectorAll('.lsf.is-open').forEach(b => { if (b !== box) sourceFilterMenu(b, false); });
+    if (!box) return;
+    const li = e.target.closest('[data-lsf]');
+    if (li) return sourceFilterPick(box, li.dataset.lsf);
+    if (e.target.closest('.lsf-trigger')) sourceFilterMenu(box, !box.classList.contains('is-open'));
+  });
+  document.addEventListener('keydown', e => {
+    const box = e.target.closest && e.target.closest('.lsf');
+    if (!box) return;
+    const open = box.classList.contains('is-open'), items = [...box.querySelectorAll('.lsf-menu [role=option]')];
+    const at = items.findIndex(li => li.classList.contains('is-active'));
+    if (e.key === 'Escape' && open) { e.preventDefault(); sourceFilterMenu(box, false); }
+    else if (e.key === 'Tab' && open) sourceFilterMenu(box, false);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) sourceFilterMenu(box, true); else sourceFilterActive(box, at + (e.key === 'ArrowDown' ? 1 : -1)); }
+    else if ((e.key === 'Enter' || e.key === ' ') && open && at >= 0) { e.preventDefault(); sourceFilterPick(box, items[at].dataset.lsf); }
+  });
+
   function say(msg, bad) { keep(); ui.msg = msg; ui.bad = !!bad; render(); }
   function fail(e) { ui.busy = false; $('#app').classList.remove('loading'); $('#app').innerHTML = `<p class="note bad">Could not load the lead. ${esc(e && e.message || 'Unknown error')}</p>`; }
 
@@ -579,6 +787,12 @@
     if (e.target.id === 'status') { ui.status = e.target.value; rail(); }
     if (e.target.dataset.filter) { ui.filters[e.target.dataset.filter] = e.target.value; rail(); }
     if (e.target.name === 'outcome') $('#reason').hidden = e.target.value !== 'Rejected';
+    if (e.target.name === 'role' && e.target.form && e.target.form.dataset.form === 'task') {
+      e.target.form.querySelector('button.primary').disabled = !e.target.value;
+      showAssignError(e.target.form, '');
+      taskPreview(e.target.form);
+      taskFormReady(e.target.form);
+    }
   });
   document.addEventListener('input', e => { if (e.target.id === 'find') rail(); });
   document.addEventListener('click', e => {
@@ -640,14 +854,14 @@
       case 'toCold': return run(() => db.toCold(V, m), 'Returned to Cold after ' + C.maxReschedules + ' reschedules.');
       case 'email':
         if (V.live && !V.isLead) return say('Use Send Email on this record in CRM.');
-        if (!V.contact.email) return say('This lead has no email address. Add it in Lead details first.', true);
+        if (!V.contact.email && !V.contact.secondaryEmail) return say('This lead has no email address. Add it in Lead details first.', true);
         if (!m || m.outcome) return say('Book a meeting first. Send email then sends its invitation.', true);
         if (R.toDate(m.start) <= new Date()) return say('The meeting on ' + time(m.start) + ' has already started. Book a new meeting first.', true);
         ui.form = 'invite';
         return say(null);
       case 'invite':
         b.textContent = 'Sending, please wait';
-        return run(() => db.invite(V, m), 'Meeting invitation sent to ' + V.contact.email + '.', 'Invitation not confirmed. ');
+        return run(() => db.invite(V, m), r => 'Invitation sent to ' + r.to + (r.via === 'SMTP fallback' ? ' (via backup mail server)' : '') + '.', '');
       case 'raise': return V.live && !V.isLead ? say('The deal form will come with the Deal widget.') : openConvert();
     }
   });
@@ -667,7 +881,9 @@
     if (kind === 'task') {
       const subject = f.subject.trim();
       if (!subject) return say('Enter the task.', true);
-      return run(() => db.addTask(V, subject, f.due), 'Task added.');
+      const who = R.getAssigneeByCountry(V.account.country, f.role);
+      if (who.error) return showAssignError(e.target, who.error);
+      return run(() => db.addTask(V, subject, f.due, who.user), 'Task added.');
     }
     if (kind === 'edit') {
       const changes = {};
@@ -702,6 +918,31 @@
     // After a No-show the old record is kept and a new meeting carries the count on
     return run(() => m.outcome ? db.book(V, start, m.reschedules + 1) : db.move(V, m, start), 'Meeting rescheduled.');
   });
+
+  /* ---------- auto-refresh: re-read CRM every 5 minutes while the widget is visible ---------- */
+  const AUTO_REFRESH_MS = 5 * 60 * 1000;
+  // Never while saving, while a form, edit or conversion is open, or while the user is typing on the page
+  function idle() {
+    if (ui.busy || ui.form || ui.edit || ui.conv || document.hidden) return false;
+    if (ui.ai && ui.ai.state === 'loading') return false;
+    const a = document.activeElement;
+    if (a && a.closest('#app form')) return false;
+    return ![...document.querySelectorAll('#app textarea, #app input[type=text], #app input:not([type])')].some(x => x.value.trim());
+  }
+  async function autoRefresh() {
+    if (!inCrm || !V || Date.now() - (ui.loadedAt || 0) < AUTO_REFRESH_MS || !idle()) return;
+    ui.loadedAt = Date.now();
+    ui.busy = true;
+    try {
+      if (ui.rail) { const list = await db.leads(); if (list && list.length) ui.list = list; }
+      if (!ui.id) { ui.busy = false; return rail(); } // after a conversion only the list is shown
+      const ai = ui.ai, old = ai && ai.old;
+      await reload(ui.msg, ui.bad); // keeps the message on screen; clears busy
+      if (ai && ui.ai === ai) { ai.old = old; drawAi(); } // a background read does not make the AI summary out of date
+    } catch (e) { ui.busy = false; } // a failed background read leaves the page as it is
+  }
+  setInterval(autoRefresh, 30000);
+  document.addEventListener('visibilitychange', autoRefresh);
 
   (async () => {
     if (!inCrm) { $('#app').innerHTML = '<div class="outside"><b>Open this widget inside Zoho CRM</b><p>It shows live CRM data only. There is no sample data.</p></div>'; return; }
