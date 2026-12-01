@@ -8,6 +8,7 @@
 
   const $ = s => document.querySelector(s);
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const nameCase = v => String(v == null ? '' : v).toLocaleLowerCase().replace(/(^|[\s\-\/(])(\p{L})/gu, (m, p, ch) => p + ch.toLocaleUpperCase());
   const date = d => R.toDate(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   const rupee = s => !String(s || '').trim() || /^(rs\.?|inr)$/i.test(String(s).trim()) ? '₹' : s;
   const money = (n, symbol) => { if (n === null || n === undefined || n === '') return 'Not set'; const s = rupee(symbol === undefined ? V.deal.symbol : symbol); return s + Math.round(n).toLocaleString(s === '₹' ? 'en-IN' : 'en-GB'); };
@@ -43,28 +44,35 @@
   function header() {
     const d = V.deal;
     const lost = R.isLost(d.stage) ? ' ' + pill(d.stage, 'bad') : R.isWon(d.stage) ? ' ' + pill(d.stage, 'good') : '';
-    return `<header class="ticket"><div class="who"><h1>${esc(d.name)}${lost}</h1>
+    return `<header class="ticket"><div class="who"><h1>${esc(nameCase(d.name))}${lost}</h1>
       <p class="people">${[showAccount(d) ? link('Accounts', d.accountId, d.accountName) : '', d.contactName ? link('Contacts', d.contactId, d.contactName) : '<span class="mute">No contact person</span>'].filter(Boolean).join('<span class="sep"></span>')}</p></div>
       <dl class="strip"><div><dt>Service</dt><dd>${esc(d.services.join(', ') || 'Not chosen')}</dd></div><div><dt>Probability</dt><dd>${d.prob === null ? 'Not set' : d.prob + '%'}</dd></div></dl></header>`;
   }
+  // Befree's pipeline only (config.js stages), matched to the CRM Stage field
   function stageBar() {
-    const d = V.deal, path = R.path(V.stages), at = path.indexOf(d.stage), won = R.isWon(d.stage), lost = R.isLost(d.stage);
+    const d = V.deal, path = R.path(V.stages), pos = R.position(d, V.stages), at = pos.at, won = R.isWon(d.stage), lost = R.isLost(d.stage);
     const shown = path.map((s, i) => {
-      const b = R.befreeStage(s), done = won ? i <= at : at >= 0 && i < at, now = !won && i === at;
-      const note = now ? 'Current' + (d.prob === null ? '' : ', ' + d.prob + '%') : b ? b.prob + '%' : '';
-      return `<li class="${done ? 'done' : now ? 'next' : ''}"><span class="dot">${done ? icon('tick') : i + 1}</span><b>${esc(s).split('/').join('/<wbr>')}</b><small>${note}</small></li>`;
+      const done = won ? i <= at : at >= 0 && i < at, now = !won && i === at, p = R.stageProb(s, V.stageProbs), absent = V.stagesKnown && !R.inCrm(s, V.stages);
+      const note = now ? 'Current' + (d.prob === null ? '' : ', ' + d.prob + '%') : absent ? 'Not in CRM' : p === null ? '' : p + '%';
+      return `<li class="${done ? 'done' : now ? 'next' : ''}${absent ? ' absent' : ''}"><span class="dot">${done ? icon('tick') : i + 1}</span><b>${esc(s).split('/').join('/<wbr>')}</b><small>${note}</small></li>`;
     }).join('');
-    const off = V.stagesKnown && at < 0 && !lost ? `<p class="hint">The stage "${esc(d.stage || 'None')}" is not in the CRM stage list.</p>` : '';
+    let off = '';
+    if (lost) off = `<p class="hint">Closed Lost${d.lostReason ? ': ' + esc(d.lostReason) : ''}.</p>`;
+    else if (!won && !pos.exact) off = at >= 0
+      ? `<p class="hint">The CRM stage "${esc(d.stage)}" is not a Befree stage. It is shown at ${esc(path[at])} by its ${d.prob}% probability. The next move sets a Befree stage.</p>`
+      : `<p class="hint">The CRM stage "${esc(d.stage || 'None')}" is not a Befree stage. Set one of Befree's stages on the deal in CRM.</p>`;
     return `<ol class="journey ${lost ? 'lost' : ''}" style="--n:${path.length}" aria-label="Deal stages">${shown}</ol>${off}`;
   }
   function actions() {
-    const d = V.deal, edit = R.can(V.user, 'edit'), closed = R.isClosed(d.stage), next = R.nextStage(d.stage, V.stages), b = [], notes = [];
+    const d = V.deal, edit = R.can(V.user, 'edit'), closed = R.isClosed(d.stage), next = R.nextStage(d, V.stages), b = [], notes = [];
     if (edit && !closed) {
       const open = R.gate(d).filter(g => g.state !== 'done');
       const held = d.acceptance === 'Pending' || d.acceptance === 'Rejected' || d.approval === 'Pending' || d.approval === 'Rejected';
-      if (next) b.push(`<button class="primary" data-do="move" ${V.stagesKnown ? '' : 'disabled'}>${icon('arrow')}Move to ${esc(next)}</button>`);
+      const there = next && R.inCrm(next, V.stages);
+      if (next) b.push(`<button class="primary" data-do="move" ${V.stagesKnown && there ? '' : 'disabled'}>${icon('arrow')}Move to ${esc(next)}</button>`);
+      if (next && V.stagesKnown && !there) notes.push(`${esc(next)} is not in the CRM Stage field yet, so the deal cannot move there.`);
       b.push(`<button data-show="next">${icon('check')}Update next step</button>`, `<button data-show="close">${icon('calendar')}Change close date</button>`,
-        `<button class="quiet" data-show="lost" ${V.stagesKnown && R.lostStages(V.stages).length ? '' : 'disabled'}>${icon('stop')}Close as lost</button>`);
+        `<button class="quiet" data-show="lost" ${V.stagesKnown && R.lostStages(V.stages).length ? '' : 'disabled'}>${icon('stop')}Close Lost</button>`);
       if (!V.stagesKnown) notes.push('Stages cannot be changed here because the CRM stage list could not be read. ' + esc(V.metaWhy || ''));
       else if (next && open.length) notes.push('To move on, complete: ' + esc(open.map(g => g.label).join('; ')) + '.');
       else if (next && held) notes.push('The deal is on hold. See Approvals.');
@@ -74,20 +82,24 @@
     if (V.user.role === 'Admin' && V.stagesKnown && R.missingStages(V.stages).length) notes.push('Befree stages missing from CRM: ' + esc(R.missingStages(V.stages).join(', ')) + '.');
     const befree = R.befreeStage(d.stage);
     if (V.user.role === 'Admin' && befree && d.prob !== null && befree.prob !== d.prob) notes.push(`CRM has ${d.prob}% for ${esc(d.stage)}, but Befree's rule is ${befree.prob}%.`);
+    if (V.user.role === 'Admin' && V.stagesKnown) {
+      const differ = C.stages.filter(s => R.inCrm(s.name, V.stages) && R.stageProb(R.crmName(s.name, V.stages), V.stageProbs) !== s.prob);
+      if (differ.length) notes.push('Stage probabilities in CRM that differ from Befree\'s rule: ' + esc(differ.map(s => `${R.crmName(s.name, V.stages)} ${R.stageProb(R.crmName(s.name, V.stages), V.stageProbs)}% (rule ${s.prob}%)`).join(', ')) + '.');
+    }
     return `<div class="actions">${b.join('') || `<span class="mute">${closed ? 'This deal is closed.' : 'View only'}</span>`}</div>${notes.map(n => `<p class="hint">${n}</p>`).join('')}${form()}`;
   }
   function form() {
     const d = V.deal, cancel = ' <button type="button" data-do="cancel">Cancel</button>';
-    if (ui.form === 'move') { const to = R.nextStage(d.stage, V.stages); return `<form class="panel" data-form="move"><p><b>Move this deal to ${esc(to)}?</b></p><label>Stage note<input name="note" required maxlength="1000" placeholder="What moved this deal forward? For example: the client approved the proposal"></label><p class="mute">Saved on the deal as a note titled "Stage update: ${esc(to)}".</p><button class="primary">Move to ${esc(to)}</button>${cancel}</form>`; }
+    if (ui.form === 'move') { const to = R.nextStage(d, V.stages); return `<form class="panel" data-form="move"><p><b>Move this deal to ${esc(to)}?</b></p><label>Stage note<input name="note" required maxlength="1000" placeholder="What moved this deal forward? For example: the client approved the proposal"></label><p class="mute">Saved on the deal as a note titled "Stage update: ${esc(to)}".</p><button class="primary">Move to ${esc(to)}</button>${cancel}</form>`; }
     if (ui.form === 'blocked') {
-      const to = R.nextStage(d.stage, V.stages), open = R.gate(d).filter(g => g.state !== 'done'), svc = V.service.editable && !d.services.length && !R.servicesLocked(d);
+      const to = R.nextStage(d, V.stages), open = R.gate(d).filter(g => g.state !== 'done'), svc = V.service.editable && !d.services.length && !R.servicesLocked(d);
       const why = R.checkMove(d, to, '-', V.stages);
       const people = d.roles && d.roles.length && open.some(g => /^Decision/.test(g.label) && g.state === 'missing') ? `<p class="mute">In Contact Roles now: ${esc(d.roles.map(r => r.name + ' (' + (r.role || 'no role') + ')').join(', '))}. One needs a Decision Maker or Influencer role.</p>` : '';
       return `<div class="panel"><p><b>Not ready for ${esc(to)}</b></p>${open.length ? `<ul class="gate">${open.map(g => `<li class="${g.state}"><span class="mark">${icon(g.state === 'unknown' ? 'dash' : 'cross')}</span><span><b>${g.label}</b><small>${esc(g.note)}</small></span></li>`).join('')}</ul>${people}` : `<p>${esc(why || '')}</p>`}
         ${svc ? '<button type="button" data-do="services">Choose services</button> ' : ''}${V.live ? `<button type="button" data-entity="Deals" data-record="${esc(d.id)}">Open deal in CRM</button> ` : ''}<button type="button" class="primary" data-do="move">Check again</button>${cancel}</div>`;
     }
     if (ui.form === 'next') {
-      const to = V.stagesKnown && R.nextStage(d.stage, V.stages), path = R.path(V.stages), at = path.indexOf(d.stage);
+      const to = V.stagesKnown && R.nextStage(d, V.stages), path = R.path(V.stages), at = R.position(d, V.stages).at;
       const text = other => `<label id="nextText" ${other ? '' : 'hidden'}>Your next step<input name="text" value="${esc(d.nextStep)}" maxlength="100"></label>`;
       if (!to) return `<form class="panel" data-form="next">${text(true)}<button class="primary">Save</button>${cancel}</form>`;
       const step = R.isWon(to) ? null : to, picked = step && R.sameStage(d.nextStep, step), other = !!d.nextStep && !picked;
@@ -99,7 +111,7 @@
     if (ui.form === 'lost') {
       const ls = R.lostStages(V.stages);
       return `<form class="panel" data-form="lost">${ls.length > 1 ? `<label>Lost stage<select name="stage">${opts(ls, 'Choose')}</select></label>` : `<input type="hidden" name="stage" value="${esc(ls[0] || '')}">`}
-        ${V.reasons.length ? `<label>Reason for loss<select name="reason">${opts(V.reasons, 'Choose')}</select></label><button class="primary">Close as lost</button>` : '<p class="mute">Reason For Loss has no values in CRM. Add them first.</p>'}${cancel}</form>`;
+        ${V.reasons.length ? `<label>Reason for loss<select name="reason">${opts(V.reasons, 'Choose')}</select></label><button class="primary">Close Lost</button>` : '<p class="mute">Reason For Loss has no values in CRM. Add them first.</p>'}${cancel}</form>`;
     }
     return '';
   }
@@ -209,7 +221,7 @@
   // Deal owner, shown once at the bottom of the page
   function ownerFooter() {
     const name = V.deal.owner || 'Unassigned';
-    return `<footer class="owner-foot"><span class="face" aria-hidden="true">${esc(initials(name))}</span><span><small>Deal owner</small><b>${esc(name)}</b></span></footer>`;
+    return `<footer class="owner-foot"><span class="face" aria-hidden="true">${esc(initials(name))}</span><span><small>Deal owner</small><b>${esc(name)}</b></span><small class="build">Widget ${esc(C.version || '')}</small></footer>`;
   }
   function render() {
     rail();
@@ -269,7 +281,7 @@
     ui.busy = true;
     document.querySelectorAll('#app button').forEach(b => { b.disabled = true; });
     try { await reload(); } catch (e) { return fail(e); }
-    const to = R.nextStage(V.deal.stage, V.stages);
+    const to = R.nextStage(V.deal, V.stages);
     if (!to || !V.stagesKnown) return;
     ui.form = R.checkMove(V.deal, to, '-', V.stages) ? 'blocked' : 'move';
     say(null);
@@ -330,12 +342,12 @@
       return run(() => db.setService(V, chosen), 'Service saved: ' + (chosen.join(', ') || 'Not chosen') + '.');
     }
     if (kind === 'move') {
-      const to = R.nextStage(d.stage, V.stages), err = R.checkMove(d, to, f.note, V.stages);
+      const to = R.nextStage(d, V.stages), err = R.checkMove(d, to, f.note, V.stages);
       return err ? say(err, true) : run(() => db.move(V, to, f.note.trim()), 'Moved to ' + to + '.');
     }
     if (kind === 'lost') {
       const err = R.checkLost(d, f.stage, f.reason, V.stages, V.reasons);
-      return err ? say(err, true) : run(() => db.lose(V, f.stage, f.reason), 'Deal closed as lost: ' + f.reason + '.');
+      return err ? say(err, true) : run(() => db.lose(V, f.stage, f.reason), 'Deal moved to Closed Lost: ' + f.reason + '.');
     }
     if (kind === 'next') {
       const text = (f.pick && f.pick.startsWith('s:') ? f.pick.slice(2) : f.text || '').trim();

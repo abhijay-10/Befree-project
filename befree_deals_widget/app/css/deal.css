@@ -571,3 +571,8 @@ h1 { font-size: 40px; line-height: 1.12; }
 .ticket .strip > div:last-child { padding-right: calc(var(--pad) - 1px); }
 /* The three number cards share one size and stay level */
 .stats { align-items: stretch; }
+
+/* A Befree stage that the CRM Stage field does not have yet */
+.journey li.absent { opacity: .55; }
+.journey li.absent small { font-style: italic; }
+.owner-foot .build { margin-left: auto; color: var(--mute); font-size: 11px; font-weight: 500; text-transform: none; letter-spacing: 0; white-space: nowrap; }

@@ -49,9 +49,32 @@
     if (!x || x.code !== 'SUCCESS') throw new Error(why(x || r));
   }
   const update = (v, data) => saved(ZOHO.CRM.API.updateRecord({ Entity: 'Deals', APIData: { id: v.deal.id, ...data }, Trigger: ['workflow', 'blueprint'] }));
+  // A stage change also sets the probability of that stage, so the two never disagree
+  // "stage" is the name shown in CRM. It is saved as its API value.
+  const toStage = (v, stage) => {
+    const p = R.stageProb(stage, v.stageProbs);
+    return { [D.stage]: (v.stageValue || {})[stage] || stage, ...(p === null || (v.notFound || []).includes(D.probability) ? {} : { [D.probability]: p }) };
+  };
 
   const isId = v => /^\d{8,}$/.test(v || '');
   const idNames = f => Object.fromEntries(((f && f.pick_list_values) || []).filter(p => p.id).map(p => [String(p.id), p.display_value || p.actual_value]));
+
+  // The Stage field as the CRM pipeline shows it. A stage is named by its label (display value), and its API value
+  // is kept only for saving: a renamed stage keeps its old API value, for example "Verbal Commitment" = Negotiation/Review.
+  function stageOptions(f) {
+    const all = ((f && f.pick_list_values) || []).map(p => ({ value: p.actual_value || p.display_value, label: p.display_value || p.actual_value, prob: p.probability, used: p.type !== 'unused' }))
+      .filter(p => p.value && p.value !== '-None-');
+    const used = all.filter(p => p.used);
+    // A Befree stage that the field lists only as unused is still offered, as a pipeline may use it
+    const extra = all.filter(p => !p.used && R.befreeStage(p.label) && !used.some(u => R.befreeStage(u.label) === R.befreeStage(p.label)));
+    return {
+      stages: used.concat(extra).map(p => p.label),
+      stageValue: Object.fromEntries(all.map(p => [p.label, p.value])),
+      stageLabel: Object.fromEntries(all.map(p => [p.value, p.label]).concat(all.map(p => [p.label, p.label]))),
+      // The probability set for each stage in the CRM Stage field (its pipeline and probability settings)
+      stageProbs: Object.fromEntries(all.filter(p => p.prob !== undefined && p.prob !== null && p.prob !== '').map(p => [p.label, Number(p.prob)]))
+    };
+  }
 
   // Reads the real Deals fields from CRM, so stage names, reasons and services are never guessed
   let metaJob = null;
@@ -67,9 +90,7 @@
     const values = f => ((f && f.pick_list_values) || []).filter(p => p.type !== 'unused').map(p => p.actual_value || p.display_value).filter(x => x && x !== '-None-');
     const s = by(D.service);
     return {
-      read: true, stageIds: idNames(by(D.stage)), stages: values(by(D.stage)), reasons: values(by(D.lostReason)),
-      // A deal can come back with a stage's label ("Identify Decision Makers") instead of its value ("Id. Decision Makers")
-      stageByLabel: Object.fromEntries(((by(D.stage) || {}).pick_list_values || []).filter(p => p.display_value && p.actual_value).map(p => [p.display_value, p.actual_value])),
+      read: true, stageIds: idNames(by(D.stage)), ...stageOptions(by(D.stage)), reasons: values(by(D.lostReason)),
       notFound: Object.values(D).concat(Object.values(C.serviceAmounts), Object.entries(X).filter(([k, n]) => n && !k.startsWith('touch')).map(e => e[1])).filter(n => !by(n)),
       service: s ? {
         field: s.api_name, label: s.field_label || 'Service', multi: s.data_type === 'multiselectpicklist',
@@ -113,12 +134,13 @@
       Promise.resolve(ZOHO.CRM.META.getLayouts({ Entity: 'Deals' })).then(r => finish(Object.assign({}, ...((r && r.layouts) || []).flatMap(l => l.sections || []).flatMap(x => x.fields || []).filter(f => f.api_name === D.stage).map(idNames))), () => finish());
     } catch (e) { finish(); }
   }));
-  async function readHistory(rows, fromFields) {
+  async function readHistory(rows, fromFields, labels) {
     if (!rows) return null;
     const known = { ...C.stageIds, ...fromFields }, raw = h => String(name(h.Stage) || id(h.Stage) || '');
     const more = rows.some(h => isId(raw(h)) && !known[raw(h)]) ? await layoutStages() : {};
     const stage = v => isId(v) ? known[v] || more[v] || 'Stage ID ' + v : v;
-    return rows.map(h => ({ stage: stage(raw(h)), prob: h.Probability, closeDate: h.Close_Date || h.Closing_Date || null, at: h.Modified_Time || h.Last_Modified_Time || h.Created_Time, by: name(h.Modified_By) })).filter(h => h.at);
+    const shown = v => (labels || {})[v] || v; // the name the CRM shows now
+    return rows.map(h => ({ stage: shown(stage(raw(h))), prob: h.Probability, closeDate: h.Close_Date || h.Closing_Date || null, at: h.Modified_Time || h.Last_Modified_Time || h.Created_Time, by: name(h.Modified_By) })).filter(h => h.at);
   }
 
   async function touches(accountId) {
@@ -145,14 +167,15 @@
         safe('history', related(dealId, 'Stage_History')),
         hasTouches && accountId ? safe('touches', touches(accountId)) : null
       ]);
-      const stage = (m.stageByLabel || {})[r[D.stage]] || r[D.stage] || '', befree = R.befreeStage(stage);
-      const prob = r[D.probability] === null || r[D.probability] === undefined ? (befree ? befree.prob : null) : Number(r[D.probability]);
+      // The deal's stage by the name the CRM shows, whether it came back as the API value or the label
+      const stage = (m.stageLabel || {})[r[D.stage]] || r[D.stage] || '';
+      const prob = r[D.probability] === null || r[D.probability] === undefined ? R.stageProb(stage, m.stageProbs) : Number(r[D.probability]);
       return {
         notes: (notes || []).map(n => ({ title: n.Note_Title || '', text: n.Note_Content || '' })),
         tasks: (tasks || []).map(t => ({ id: t.id, subject: t.Subject, due: t.Due_Date, open: t.Status !== 'Completed' })),
         files: (files || []).map(a => ({ name: a.File_Name, size: Number(a.Size) || 0 })),
         live: true, now: new Date(), user, problems, notFound: m.notFound, service: m.service, metaWhy: m.why,
-        stages: m.stages.length ? m.stages : C.stages.map(s => s.name), stagesKnown: m.stages.length > 0, reasons: m.reasons,
+        stages: m.stages.length ? m.stages : C.stages.map(s => s.name), stagesKnown: m.stages.length > 0, stageProbs: m.stageProbs || {}, stageValue: m.stageValue || {}, reasons: m.reasons,
         missing: { sourcedBy: !X.sourcedBy, approval: !X.approval, acceptance: !X.acceptance, touches: !hasTouches },
         deal: {
           id: r.id, name: r[D.name] || 'No name', accountId, accountName: name(r[D.account]), accountOwner: account ? name(account.Owner) : accountId ? null : '',
@@ -163,7 +186,7 @@
           type: r[D.type], leadSource: webSource(r[D.leadSource], r[D.description]), campaign: name(r[D.campaign]), description: r[D.description],
           sourcedBy: X.sourcedBy ? r[X.sourcedBy] || '' : '', approval: X.approval ? r[X.approval] || '' : '', acceptance: X.acceptance ? r[X.acceptance] || '' : '', rejectReason: X.rejectReason ? r[X.rejectReason] || '' : '',
           roles: await readRoles(roles),
-          history: await readHistory(history, m.stageIds),
+          history: await readHistory(history, m.stageIds, m.stageLabel),
           touches: seen
         }
       };
@@ -181,7 +204,7 @@
       const [accounts, contacts] = await Promise.all([countriesOf('Accounts', ['Billing_Country', 'Country']), countriesOf('Contacts', ['Mailing_Country', 'Country'])]);
       const countryOf = r => countryCode(r.Country) || accounts.get(id(r[D.account])) || contacts.get(id(r[D.contact])) || countryCode(written(r[D.description]));
       const list = all.filter(r => R.canSee(user, { createdById: id(r[D.createdBy]), ownerId: id(r[D.owner]) })).map(r => ({
-        id: r.id, name: r[D.name] || 'No name', sub: [name(r[D.account]), r[D.stage]].filter(Boolean).join(', '), services: m.service.field ? many(r[D.service]) : [],
+        id: r.id, name: r[D.name] || 'No name', sub: [name(r[D.account]), (m.stageLabel || {})[r[D.stage]] || r[D.stage]].filter(Boolean).join(', '), services: m.service.field ? many(r[D.service]) : [],
         country: countryOf(r), source: webSource(r[D.leadSource], r[D.description]),
         amount: r[D.amount], symbol: typeof r.$currency_symbol === 'string' ? r.$currency_symbol : ''
       }));
@@ -191,17 +214,17 @@
     // The stage note is kept on the deal, and saved before the stage changes
     async move(v, to, note) {
       await saved(ZOHO.CRM.API.addNotes({ Entity: 'Deals', RecordID: v.deal.id, Title: 'Stage update: ' + to, Content: note }));
-      await update(v, { [D.stage]: to });
+      await update(v, toStage(v, to));
     },
     addNote: (v, text) => saved(ZOHO.CRM.API.addNotes({ Entity: 'Deals', RecordID: v.deal.id, Title: 'Note', Content: text })),
     addTask: (v, subject, due) => saved(ZOHO.CRM.API.insertRecord({ Entity: 'Tasks', APIData: { Subject: subject, Due_Date: due, What_Id: v.deal.id, $se_module: 'Deals', Status: 'Not Started' }, Trigger: ['workflow'] })),
     closeTask: (v, taskId) => saved(ZOHO.CRM.API.updateRecord({ Entity: 'Tasks', APIData: { id: taskId, Status: 'Completed' }, Trigger: ['workflow'] })),
     attach: (v, file) => saved(ZOHO.CRM.API.attachFile({ Entity: 'Deals', RecordID: v.deal.id, File: { Name: file.name, Content: file } })),
-    lose: (v, stage, reason) => update(v, { [D.stage]: stage, [D.lostReason]: reason }),
+    lose: (v, stage, reason) => update(v, { ...toStage(v, stage), [D.lostReason]: reason }),
     // "to" is the stage the next step moves the deal to, if any
     async nextStep(v, text, to) {
       if (to) await saved(ZOHO.CRM.API.addNotes({ Entity: 'Deals', RecordID: v.deal.id, Title: 'Stage update: ' + to, Content: 'Moved from the next step: ' + text }));
-      await update(v, { [D.nextStep]: text || null, ...(to ? { [D.stage]: to } : {}), ...(X.nextStepUpdated ? { [X.nextStepUpdated]: new Date().toLocaleDateString('en-CA') } : {}) });
+      await update(v, { [D.nextStep]: text || null, ...(to ? toStage(v, to) : {}), ...(X.nextStepUpdated ? { [X.nextStepUpdated]: new Date().toLocaleDateString('en-CA') } : {}) });
     },
     closeDate: (v, date) => update(v, { [D.closeDate]: date }),
     setService: (v, list) => update(v, { [D.service]: v.service.multi ? list : list[0] || null }),

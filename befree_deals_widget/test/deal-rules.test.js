@@ -24,24 +24,83 @@ test('stage names match Zoho spelling and stay in order', () => {
   assert.equal(R.nextStage('Closed-won', options), null);
   assert.equal(R.nextStage('Unknown', options), null);
   assert.deepEqual(R.missingStages(options), []);
-  assert.equal(R.missingStages(['Qualification', 'Closed Won']).length, 6);
+  assert.equal(R.missingStages(['Qualification', 'Closed Won']).length, 5); // Qualification counts as Qualified
+});
+// A CRM Stage field that still has Zoho's default stages next to Befree's, spelled the CRM way
+const crm = ['Qualification', 'Needs Analysis', 'Value Proposition', 'Id. Decision Makers', 'Proposal/Price Quote', 'Negotiation/Review',
+  'Qualified', 'Needs Confirmed', 'Proposal Presented', 'Agreement Sent', 'Verbal Commitment', 'Closed Won', 'Closed Lost', 'Closed Lost to Competition'];
+test('only Befree stages make the pipeline, in the CRM spelling', () => {
+  assert.deepEqual(R.path(crm), ['Qualified', 'Needs Confirmed', 'Proposal Presented', 'Agreement Sent', 'Verbal Commitment', 'Closed Won']);
+  assert.deepEqual(R.path(options), ['Qualified', 'Needs confirmed', 'Proposal presented', 'Agreement sent', 'Verbal commitment', 'Closed-won']);
+  assert.deepEqual(R.lostStages(crm), ['Closed Lost']);
+  assert.deepEqual(R.lostStages(['Qualified', 'Lost to Competition']), ['Lost to Competition']); // no Closed-lost in CRM
+  assert.deepEqual(R.missingStages(crm), []);
+  assert.equal(R.nextStage(deal({ stage: 'Agreement Sent' }), crm), 'Verbal Commitment');
+  assert.equal(R.nextStage(deal({ stage: 'Verbal Commitment' }), crm), 'Closed Won');
+  assert.equal(R.nextStage(deal({ stage: 'Closed Won' }), crm), null);
+  assert.equal(R.nextStage(deal({ stage: 'Closed Lost' }), crm), null);
+});
+test('a deal on an old CRM stage is placed by its probability', () => {
+  const at = (stage, prob) => R.position(deal({ stage, prob }), crm);
+  assert.deepEqual(at('Negotiation/Review', 90), { at: 4, exact: false });
+  assert.equal(R.nextStage(deal({ stage: 'Negotiation/Review', prob: 90 }), crm), 'Closed Won');
+  assert.equal(at('Proposal/Price Quote', 75).at, 3);
+  assert.equal(at('Id. Decision Makers', 60).at, 2);
+  assert.equal(at('Needs Analysis', 20).at, 0);
+  assert.equal(at('Needs Analysis', null).at, -1);
+  assert.equal(at('Something', 5).at, -1);
+  assert.equal(R.nextStage(deal({ stage: 'Something', prob: 5 }), crm), null);
+  assert.deepEqual(at('Proposal Presented', 50), { at: 2, exact: true });
+});
+test('a converted deal on Qualification starts at the 10% step and must pass qualification', () => {
+  const onlyOld = crm.filter(s => s !== 'Qualified'); // CRM kept Qualification as its 10% stage
+  for (const list of [crm, onlyOld]) {
+    assert.deepEqual(R.position(deal({ stage: 'Qualification', prob: 10 }), list), { at: 0, exact: true });
+    assert.equal(R.nextStage(deal({ stage: 'Qualification' }), list), 'Needs Confirmed');
+    assert.equal(R.checkMove(deal({ stage: 'Qualification', prob: 10 }), 'Needs Confirmed', 'notes', list), null);
+    assert.match(R.checkMove(deal({ stage: 'Qualification', prob: 10, services: [] }), 'Needs Confirmed', 'notes', list), /Complete qualification first/);
+    assert.match(R.checkMove(deal({ stage: 'Qualification', prob: 10, nextStep: '' }), 'Needs Confirmed', 'notes', list), /Next step agreed/);
+  }
+  assert.equal(R.path(onlyOld)[0], 'Qualification');
+  assert.deepEqual(R.missingStages(onlyOld), []);
+  assert.equal(R.befreeStage('Qualification').prob, 10);
+});
+test('the CRM pipeline as shown: renamed stages are matched by their label', () => {
+  // Labels as in the CRM pipeline; their API values may still be Needs Analysis, Negotiation/Review and so on
+  const shown = ['Qualification', 'Needs Confirmed', 'Proposal Presented', 'Agreement Sent', 'Verbal Commitment', 'Closed Won', 'Closed Lost'];
+  assert.deepEqual(R.path(shown), ['Qualification', 'Needs Confirmed', 'Proposal Presented', 'Agreement Sent', 'Verbal Commitment', 'Closed Won']);
+  assert.deepEqual(R.missingStages(shown), []);
+  assert.deepEqual(R.position(deal({ stage: 'Verbal Commitment', prob: 90 }), shown), { at: 4, exact: true });
+  assert.equal(R.nextStage(deal({ stage: 'Verbal Commitment' }), shown), 'Closed Won');
+  assert.deepEqual(R.path(['1. Qualification', '2. Needs Confirmed', '7. Closed Won']).slice(0, 2), ['1. Qualification', '2. Needs Confirmed']);
+});
+test('stage probability comes from CRM first, then Befree', () => {
+  assert.equal(R.stageProb('Verbal Commitment', { 'Verbal Commitment': 85 }), 85);
+  assert.equal(R.stageProb('Verbal Commitment', {}), 90);
+  assert.equal(R.stageProb('Closed Lost', undefined), 0);
+  assert.equal(R.stageProb('Negotiation/Review', {}), null);
+});
+test('a stage the CRM does not have cannot be moved to', () => {
+  const some = ['Qualified', 'Needs confirmed', 'Closed Won', 'Closed Lost'];
+  assert.equal(R.nextStage(deal({ stage: 'Needs confirmed' }), some), 'Proposal presented');
+  assert.match(R.checkMove(deal({}), 'Proposal presented', 'notes', some), /not in the CRM Stage field/);
 });
 test('a next step that names the next stage moves the deal', () => {
-  const zoho = ['Qualification', 'Needs Analysis', 'Value Proposition', 'Id. Decision Makers', 'Proposal/Price Quote', 'Negotiation/Review', 'Closed Won', 'Closed Lost'];
-  const go = (stage, text, o) => R.nextStepMove(deal({ stage, nextStep: '', ...o }), text, zoho);
-  for (const t of ['need analysis', 'Needs Analysis', ' NEEDS  analysis. ']) assert.deepEqual(go('Qualification', t), { to: 'Needs Analysis' }, t);
-  for (const t of ['Call Mohit', '', 'analysis', 'no need for analysis', 'Qualification']) assert.equal(go('Qualification', t), null, t);
-  assert.deepEqual(go('Value Proposition', 'identify decision maker'), { to: 'Id. Decision Makers' });
-  for (const t of ['proposal', 'price quote', 'proposal/price quote']) assert.deepEqual(go('Id. Decision Makers', t), { to: 'Proposal/Price Quote' }, t);
-  assert.match(go('Qualification', 'Value proposition').why, /one at a time/);
-  assert.match(go('Negotiation/Review', 'closed won').why, /Move button/);
-  assert.equal(go('Closed Won', 'needs analysis'), null);
-  assert.equal(go('Value Proposition', 'needs analysis'), null); // never backwards
-  assert.match(go('Qualification', 'need analysis', { roles: [] }).why, /Decision maker/);
-  assert.match(go('Qualification', 'need analysis', { approval: 'Pending' }).why, /approval/);
+  const go = (stage, text, o) => R.nextStepMove(deal({ stage, prob: R.stageProb(stage, {}), nextStep: '', ...o }), text, crm);
+  for (const t of ['needs confirmed', 'Need confirmed', ' NEEDS  confirmed. ']) assert.deepEqual(go('Qualified', t), { to: 'Needs Confirmed' }, t);
+  for (const t of ['Call Mohit', '', 'confirmed', 'Qualified', 'needs analysis']) assert.equal(go('Qualified', t), null, t);
+  assert.deepEqual(go('Needs Confirmed', 'proposal presented'), { to: 'Proposal Presented' });
+  assert.deepEqual(go('Agreement Sent', 'verbal commitment'), { to: 'Verbal Commitment' });
+  assert.match(go('Qualified', 'Proposal presented').why, /one at a time/);
+  assert.match(go('Verbal Commitment', 'closed won').why, /Move button/);
+  assert.match(go('Negotiation/Review', 'closed won', { prob: 90 }).why, /Move button/);
+  assert.equal(go('Closed Won', 'needs confirmed'), null);
+  assert.equal(go('Proposal Presented', 'needs confirmed'), null); // never backwards
+  assert.match(go('Qualified', 'needs confirmed', { roles: [] }).why, /Decision maker/);
+  assert.match(go('Qualified', 'needs confirmed', { approval: 'Pending' }).why, /approval/);
   C.nextStepNeedsQualification = false;
-  assert.deepEqual(go('Qualification', 'need analysis', { roles: [] }), { to: 'Needs Analysis' });
-  assert.match(go('Qualification', 'need analysis', { acceptance: 'Rejected' }).why, /rejected/);
+  assert.deepEqual(go('Qualified', 'needs confirmed', { roles: [] }), { to: 'Needs Confirmed' });
+  assert.match(go('Qualified', 'needs confirmed', { acceptance: 'Rejected' }).why, /rejected/);
   C.nextStepNeedsQualification = true;
 });
 test('qualification: each field done, missing or unknown', () => {

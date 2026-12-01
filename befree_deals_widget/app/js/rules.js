@@ -35,17 +35,44 @@
 
   /* ---------- stages (R2) ---------- */
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const befreeStage = name => C.stages.find(s => norm(s.name) === norm(name)) || null;
+  // A stage may have other CRM names ("also"), for example Qualification for Qualified
+  // A stage label may start with a number, for example "1. Qualification"
+  const skey = s => norm(String(s || '').replace(/^\s*\d+\s*[.)-]\s*/, ''));
+  const befreeStage = name => C.stages.find(s => [s.name].concat(s.also || []).some(n => skey(n) === skey(name))) || null;
+  const same = (a, b) => skey(a) === skey(b) || (!!befreeStage(a) && befreeStage(a) === befreeStage(b));
   const isLost = name => /lost/.test(norm(name));
   const isWon = name => /^closedwon/.test(norm(name));
   const isClosed = name => isLost(name) || isWon(name);
-  // Open stages in order, then Closed-won. Lost stages are kept apart.
-  const path = options => options.filter(s => !isLost(s));
-  const lostStages = options => options.filter(isLost);
-  const missingStages = options => C.stages.filter(s => !options.some(o => norm(o) === norm(s.name))).map(s => s.name);
-  function nextStage(stage, options) {
-    const p = path(options), i = p.indexOf(stage);
-    return i < 0 || isClosed(stage) ? null : p[i + 1] || null;
+  // "options" are the values of the CRM Stage field. A Befree stage takes the CRM's spelling when the field has it.
+  const inCrm = (name, options) => options.some(o => same(o, name));
+  const crmName = (name, options) => options.find(o => norm(o) === norm(name)) || options.find(o => same(o, name)) || name;
+  // Befree's pipeline only (R2): its open stages in order, then Closed-won. Other CRM stages are not shown.
+  const path = options => C.stages.filter(s => !isLost(s.name)).map(s => crmName(s.name, options));
+  // Befree's Closed-lost. Other lost stages in CRM are used only when the CRM has no Closed-lost.
+  function lostStages(options) {
+    const ours = C.stages.filter(s => isLost(s.name) && inCrm(s.name, options)).map(s => crmName(s.name, options));
+    return ours.length ? ours : options.filter(isLost);
+  }
+  const missingStages = options => C.stages.filter(s => !inCrm(s.name, options)).map(s => s.name);
+  // Where the deal is on Befree's pipeline. A deal on a CRM stage outside it is placed by its probability:
+  // the last Befree stage at or below it. { at: -1 } means it cannot be placed.
+  function position(d, options) {
+    const p = path(options), at = p.findIndex(s => same(s, d.stage));
+    if (at >= 0 || isClosed(d.stage) || d.prob === null || d.prob === undefined || d.prob === '') return { at, exact: at >= 0 };
+    let near = -1;
+    p.forEach((s, i) => { const b = befreeStage(s); if (b && !isWon(s) && b.prob <= Number(d.prob)) near = i; });
+    return { at: near, exact: false };
+  }
+  // Takes the deal, or just a stage name
+  function nextStage(d, options) {
+    if (typeof d === 'string') d = { stage: d, prob: null };
+    const at = position(d, options).at;
+    return at < 0 || isClosed(d.stage) ? null : path(options)[at + 1] || null;
+  }
+  // The probability a stage gives: the CRM's own setting for it, else Befree's rule
+  function stageProb(name, crmProbs) {
+    const k = Object.keys(crmProbs || {}).find(x => norm(x) === norm(name)), b = befreeStage(name);
+    return k !== undefined && crmProbs[k] !== null && crmProbs[k] !== '' && Number.isFinite(Number(crmProbs[k])) ? Number(crmProbs[k]) : b ? b.prob : null;
   }
 
   /* ---------- qualification gate (step 7) ---------- */
@@ -88,7 +115,8 @@
   // "note" is the stage note: what moved the deal forward
   function checkMove(d, to, note, options, skipGate) {
     if (isClosed(d.stage)) return 'This deal is closed.';
-    if (to !== nextStage(d.stage, options)) return 'Stages move one at a time.';
+    if (!to || to !== nextStage(d, options)) return 'Stages move one at a time.';
+    if (!inCrm(to, options)) return 'The stage ' + to + ' is not in the CRM Stage field yet. Add it there first.';
     const open = gate(d).filter(g => g.state !== 'done');
     if (open.length && !skipGate) return 'Complete qualification first: ' + open.map(g => g.label).join('; ') + '.';
     if (d.acceptance === 'Pending') return 'The BDM has not accepted this deal yet.';
@@ -97,12 +125,12 @@
     if (!filled(note)) return 'Add a stage note: what moved this deal forward.';
     return null;
   }
-  // "need analysis" means the stage "Needs Analysis". "Proposal" or "Price Quote" mean "Proposal/Price Quote".
+  // "need confirmed" means the stage "Needs confirmed". A stage named "A/B" is also matched by "A" or "B".
   const words = s => String(s || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w => w === 'id' ? 'identify' : w.length > 3 ? w.replace(/s$/, '') : w).join(' ');
   const sameStage = (text, stage) => !!words(text) && [stage].concat(stage.split('/')).some(s => words(s) === words(text));
   // What a new next step does to the stage: null (nothing), { to } or { why } when it may not move
   function nextStepMove(d, text, options) {
-    const p = path(options), at = p.indexOf(d.stage), next = nextStage(d.stage, options);
+    const p = path(options), at = position(d, options).at, next = nextStage(d, options);
     const named = p.findIndex((s, i) => i > at && sameStage(text, s));
     if (!next || named < 0) return null;
     if (isWon(p[named])) return { why: 'A deal is closed as won with the Move button, not from the next step.' };
@@ -146,7 +174,7 @@
     const sum = Math.round(set.reduce((n, x) => n + x.amount, 0) * 100) / 100, used = sum > 0;
     return { list, used, set: set.length, total: used ? sum : d.amount, expected: used && d.prob !== null ? sum * d.prob / 100 : used ? null : d.expected };
   }
-  // From Negotiation (90%) on, the services are fixed
+  // From Verbal commitment (90%) on, the services are fixed
   const servicesLocked = d => (d.prob !== null && d.prob >= C.lockServicesAt) || isWon(d.stage);
 
   /* ---------- roles (step 10): our proposal, CRM profiles must enforce the same ---------- */
@@ -161,8 +189,8 @@
   const canSee = (user, deal) => user.role !== 'BDE' || deal.createdById === user.id || deal.ownerId === user.id;
 
   const R = {
-    toDate, day, daysBetween, addBusinessDays, businessDaysSince, addMonths, norm, befreeStage, isLost, isWon, isClosed, path, lostStages,
-    missingStages, nextStage, gate, needsApproval, acceptance, nextStepAlert, pushes, needsReview, checkMove, sameStage, nextStepMove, checkLost, influence,
+    toDate, day, daysBetween, addBusinessDays, businessDaysSince, addMonths, norm, befreeStage, isLost, isWon, isClosed, inCrm, crmName, path, lostStages,
+    missingStages, position, nextStage, stageProb, gate, needsApproval, acceptance, nextStepAlert, pushes, needsReview, checkMove, sameStage, nextStepMove, checkLost, influence,
     requestedServices, amounts, servicesLocked, can, canSee
   };
   if (typeof module !== 'undefined') module.exports = R; else root.BefreeRules = R;

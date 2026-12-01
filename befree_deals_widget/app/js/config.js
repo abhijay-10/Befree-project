@@ -1,6 +1,9 @@
 // Settings for the Befree Deal widget. Change names and lists here, not in the other files.
 (function (root) {
   const C = {
+    // Shown at the bottom of the widget, so you can see which code Zoho is serving. Change it with each upload.
+    version: '2026-12-01b · Befree pipeline',
+
     // DEALS MODULE: field API names taken from your CRM
     deal: {
       name: 'Deal_Name', account: 'Account_Name', contact: 'Contact_Name', owner: 'Owner', createdBy: 'Created_By',
@@ -49,9 +52,12 @@
     // Roles: Admin, BDM, BDE, Marketing. Used to suggest who should follow up a lead.
     users: [],
 
-    // R2. Stage names are compared without spaces, hyphens or capitals.
+    // R2. Befree's pipeline: the only stages the widget shows and moves through, in this order.
+    // Matched to the CRM Stage field without spaces, hyphens or capitals, so "Closed Won" in CRM is Closed-won here.
+    // The probability set in the CRM Stage field is used first; these numbers are the rule it is checked against.
+    // "also": other CRM names for the same stage. A converted lead's deal on Qualification starts at Qualified (10%).
     stages: [
-      { name: 'Qualified', prob: 10 }, { name: 'Needs confirmed', prob: 25 }, { name: 'Proposal presented', prob: 50 },
+      { name: 'Qualified', prob: 10, also: ['Qualification'] }, { name: 'Needs confirmed', prob: 25 }, { name: 'Proposal presented', prob: 50 },
       { name: 'Agreement sent', prob: 75 }, { name: 'Verbal commitment', prob: 90 }, { name: 'Closed-won', prob: 100 }, { name: 'Closed-lost', prob: 0 }
     ],
 
@@ -67,7 +73,7 @@
     managerAlertDays: 7,    // step 8
     maxPushes: 2,           // step 8
     influencedDays: 180,    // R6
-    lockServicesAt: 90      // services cannot be changed from this probability (Negotiation) on
+    lockServicesAt: 90      // services cannot be changed from this probability (Verbal commitment) on
   };
   if (typeof module !== 'undefined') module.exports = C; else root.BefreeConfig = C;
 })(this);
