@@ -69,6 +69,21 @@
     };
   })());
 
+  // Step 6 (R4) fields from config.js are used only once CRM confirms they exist,
+  // so a field that has not been created yet is never read or written ("Not set up yet" is shown instead).
+  const step6 = { meeting: ['outcome', 'reason', 'reschedules'], lead: ['lifecycle', 'backToColdOn'] };
+  const asked = Object.assign({}, C.lead); // the API names written in config.js
+  let step6Checked = false;
+  async function checkStep6(leadFields) {
+    if (step6Checked) return;
+    let events = [];
+    try { const r = await ZOHO.CRM.META.getFields({ Entity: M.meeting }); events = (r && r.fields) || []; } catch (e) { events = []; }
+    const has = { meeting: new Set(events.map(f => f.api_name)), lead: new Set((leadFields || []).map(f => f.api_name)) };
+    C.lead = Object.assign({}, C.lead);
+    Object.keys(step6).forEach(m => step6[m].forEach(k => { C.lead[k] = asked[k] && has[m].has(asked[k]) ? asked[k] : ''; }));
+    step6Checked = events.length > 0 && !!(leadFields && leadFields.length); // a failed read is tried again on the next lead
+  }
+
   // Fields the user may edit in the widget. Types and choices come from CRM.
   const editKeys = ['firstName', 'lastName', 'company', 'title', 'status', 'email', 'phone', 'mobile', 'source', 'industry', 'rating', 'staff', 'country', 'city', 'website'];
   function editable(fields, record) {
@@ -92,8 +107,9 @@
   const isInvited = guest => !!guest && guest.invited === true;
 
   async function loadLead(leadId) {
-    const L = C.lead, T = F.touch, problems = {};
     const service = await meta();
+    await checkStep6(service.fields);
+    const L = C.lead, T = F.touch, problems = {};
     const safe = (key, p) => p.catch(e => { problems[key] = why(e); return []; });
     const c = await one('Leads', leadId);
     const hasTouches = !!(L.touchModule && L.touchLookup);

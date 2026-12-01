@@ -13,11 +13,13 @@
       phone: 'Phone', mobile: 'Mobile', source: 'Lead_Source', industry: 'Industry', rating: 'Rating', website: 'Website', city: 'City',
       // API name of the service field. If '', the widget looks for a field labelled Service, Services or Service Line
       service: 'Services_List',
-      lifecycle: '', backToColdOn: '',
+      // Step 6 (R4): used only when CRM has the field (crm.js checks); until then "Not set up yet" is shown
+      lifecycle: 'Lifecycle_Stage', backToColdOn: 'Back_To_Cold_On',
       // Touches: fill both once the module exists and has a lookup to Leads
       touchModule: '', touchLookup: '',
       // Custom fields on Meetings (Events) and Tasks
-      selfBooked: '', outcome: '', reason: '', reschedules: '', taskType: ''
+      // outcome, reason, reschedules (step 6, R4): Meetings fields, used only when CRM has them (crm.js checks)
+      selfBooked: '', outcome: 'Meeting_Outcome', reason: 'Reject_Reason', reschedules: 'Reschedule_Count', taskType: ''
     },
     // AI summary: API name of the CRM function that calls OpenAI (see crm_functions/lead_ai_summary.dg)
     // savedField: Leads field that keeps the last summary (Multi Line, Large). Without it, summaries are kept in the browser only.
