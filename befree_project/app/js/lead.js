@@ -537,6 +537,7 @@
     const id = ui.id, v = await db.load(id, ui.user);
     if (id !== ui.id) { ui.busy = false; return; } // another lead was picked meanwhile
     V = v;
+    ui.loadedAt = Date.now();
     if (ui.ai) ui.ai.old = true;
     else if (ui.aiClosed !== id) restoreAi();
     const item = V.isLead && (ui.list || []).find(c => c.id === id); // keep the list in step with the saved lead
@@ -693,6 +694,31 @@
     // After a No-show the old record is kept and a new meeting carries the count on
     return run(() => m.outcome ? db.book(V, start, m.reschedules + 1) : db.move(V, m, start), 'Meeting rescheduled.');
   });
+
+  /* ---------- auto-refresh: re-read CRM every 5 minutes while the widget is visible ---------- */
+  const AUTO_REFRESH_MS = 5 * 60 * 1000;
+  // Never while saving, while a form, edit or conversion is open, or while the user is typing on the page
+  function idle() {
+    if (ui.busy || ui.form || ui.edit || ui.conv || document.hidden) return false;
+    if (ui.ai && ui.ai.state === 'loading') return false;
+    const a = document.activeElement;
+    if (a && a.closest('#app form')) return false;
+    return ![...document.querySelectorAll('#app textarea, #app input[type=text], #app input:not([type])')].some(x => x.value.trim());
+  }
+  async function autoRefresh() {
+    if (!inCrm || !V || Date.now() - (ui.loadedAt || 0) < AUTO_REFRESH_MS || !idle()) return;
+    ui.loadedAt = Date.now();
+    ui.busy = true;
+    try {
+      if (ui.rail) { const list = await db.leads(); if (list && list.length) ui.list = list; }
+      if (!ui.id) { ui.busy = false; return rail(); } // after a conversion only the list is shown
+      const ai = ui.ai, old = ai && ai.old;
+      await reload(ui.msg, ui.bad); // keeps the message on screen; clears busy
+      if (ai && ui.ai === ai) { ai.old = old; drawAi(); } // a background read does not make the AI summary out of date
+    } catch (e) { ui.busy = false; } // a failed background read leaves the page as it is
+  }
+  setInterval(autoRefresh, 30000);
+  document.addEventListener('visibilitychange', autoRefresh);
 
   (async () => {
     if (!inCrm) { $('#app').innerHTML = '<div class="outside"><b>Open this widget inside Zoho CRM</b><p>It shows live CRM data only. There is no sample data.</p></div>'; return; }

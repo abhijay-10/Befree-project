@@ -69,8 +69,6 @@ body.v2-page .content::after { top: 40%; right: -180px; background: rgba(236, 72
 .admin-v2-head .select-country .select-lead { left: 9px; width: 26px; height: 26px; padding: 5px; border-radius: 8px; background: rgba(79, 70, 229, .12); color: var(--v2-indigo); z-index: 1; }
 .admin-v2-head .btn-icon { position: relative; width: var(--v2-ctrl); height: var(--v2-ctrl); border-radius: var(--v2-ctrl-radius); background: #fff; border: 1px solid rgba(15, 23, 42, .1); transition: transform .2s var(--v2-ease), box-shadow .2s; }
 .admin-v2-head .btn-icon:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -10px rgba(15, 23, 42, .35); }
-.admin-v2-head #notifications-btn::after { content: ""; position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--v2-rose); box-shadow: 0 0 0 2px #fff; }
-.admin-v2-head #notifications-btn::before { content: ""; position: absolute; top: 9px; right: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--v2-rose); animation: v2-ping 1.8s ease-out infinite; }
 .admin-v2-head .avatar { width: var(--v2-ctrl); height: var(--v2-ctrl); border: 2px solid transparent; background: linear-gradient(#eef0ff, #eef0ff) padding-box, linear-gradient(135deg, #4f46e5, #ec4899) border-box; color: var(--v2-indigo); font-weight: 600; }
 .admin-v2-head .btn-primary { position: relative; overflow: hidden; height: var(--v2-ctrl); padding: 0 18px; border: 0; border-radius: var(--v2-ctrl-radius); background: var(--v2-grad); color: #fff; font-weight: 500;
   box-shadow: 0 10px 22px -10px rgba(79, 70, 229, .75); transition: transform .15s ease, box-shadow .2s ease; font-size: var(--fs-button); }

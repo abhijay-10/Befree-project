@@ -709,7 +709,11 @@ sequenceDiagram
 - **Auto-refresh**: every **5 minutes** while the widget is visible (checked every 30 seconds, and when you come back to the tab).
 - **Midnight**: a new local day refreshes data and moves the date window on.
 
-**Deals and Leads widgets**: read CRM when a record is opened or selected in the left list, and after every action. The Leads list has its own Refresh button.
+**Deals and Leads widgets** (`deal.js`, `lead.js`)
+
+- Read CRM when a record is opened or selected in the left list, and after every action. The Leads list has its own Refresh button.
+- **Auto-refresh**: every **5 minutes** while the widget is visible (checked every 30 seconds, and when you come back to the tab), the open record and the left list are read again.
+- It waits while something is being saved, a form is open (Leads: edit, convert, AI summary loading), or text is typed on the page, so nothing you are working on is lost. A failed background read leaves the page as it is.
 
 ---
 
