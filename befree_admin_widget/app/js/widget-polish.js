@@ -38,7 +38,7 @@
     US: 0, UK: 4, AU: 2,
     "Accounting Services": 0, "Bookkeeping Services": 1, "Payroll Services": 2, "Tax Services": 3,
     "Audit Support Services": 4, "Paraplanning Services": 5, "Mortgage Services": 1, "Virtual Admin Services": 3,
-    Email: 0, Webinars: 1, Events: 2, "LinkedIn Organic": 5, "LinkedIn Ads": 3, "Google Ads": 4, Website: 6, "Social Media": 7
+    Email: 0, Webinars: 1, Events: 2, "LinkedIn Organic": 5, "LinkedIn Ads": 3, "Google Ads": 4, "Web Form": 6, "Social Media": 7
   };
   const colourOf = function (name) {
     const i = name in FIXED ? FIXED[name] : [...name].reduce(function (h, c) { return (h * 31 + c.charCodeAt(0)) % 997; }, 7);

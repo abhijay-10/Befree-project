@@ -100,7 +100,7 @@
   }
 
   // Website form records count as Website: a web form Lead Source, or the enquiry text in Description (same rule as the Admin widget)
-  const webSource = (source, description) => /^web\s*-?\s*(site\s*)?forms?$/i.test(String(source || '').trim()) || (/services?\s+requested\s*(?:\(\d+\))?\s*:/i.test(description || '') && !/^(email|webinars?|events?|linkedin|google|social)/i.test(source || '')) ? 'Website' : source || '';
+  const webSource = (source, description) => /^(web\s*-?\s*(site\s*)?forms?|website)$/i.test(String(source || '').trim()) || (/services?\s+requested\s*(?:\(\d+\))?\s*:/i.test(description || '') && !/^(email|webinars?|events?|linkedin|google|social)/i.test(source || '')) ? 'Web Form' : source || '';
   // The lead among the participants of a meeting
   const guestOf = (meeting, leadId, email) => (meeting.Participants || []).find(p => String(id(p.participant)) === String(leadId) ||
     (email && String(p.Email || p.participant || '').toLowerCase() === String(email).toLowerCase())) || null;
@@ -162,7 +162,8 @@
       account: { id: null, name: c[L.company] || 'No company', country: country(c[L.country]), staff: c[L.staff], owner: name(c[L.owner]), ownerId: id(c[L.owner]) },
       contacts: people,
       touches: touches.map(r => ({ id: r.id, contactId: id(r[L.touchLookup]), contactName: (people.find(p => p.id === id(r[L.touchLookup])) || {}).name || '', type: r[T.type], channel: r[T.channel], date: r[T.date] })),
-      tasks: tasks.map(r => ({ id: r.id, type: (L.taskType && r[L.taskType]) || r.Subject, owner: name(r.Owner), due: r.Due_Date, open: !C.closedTaskStatus.includes(r.Status) })),
+      tasks: tasks.map(r => ({ id: r.id, type: (L.taskType && r[L.taskType]) || r.Subject, owner: name(r.Owner), due: r.Due_Date, open: !C.closedTaskStatus.includes(r.Status),
+        assigned: (/^Assigned to: (.+)$/m.exec(r.Description || '') || [])[1] || '' })),
       meetings,
       deals: deal ? [{ id: id(deal), name: name(deal), stage: '', raisedBy: u.id }] : []
     };
@@ -289,7 +290,9 @@
     setOwner: (v, userId) => update('Leads', { id: v.contact.id, [C.lead.owner]: { id: userId } }),
     saveFields: (v, changes) => update('Leads', Object.entries(changes).reduce((d, [key, value]) => { d[C.lead[key]] = value; return d; }, { id: v.contact.id })),
     addNote: (v, title, text) => saved(ZOHO.CRM.API.addNotes({ Entity: 'Leads', RecordID: v.contact.id, Title: title, Content: text })),
-    addTask: (v, subject, due) => insert(M.task, { ...about(v), [F.task.subject]: subject, [F.task.due]: due, [F.task.status]: 'Not Started' }),
+    // assignee (optional): { name, role } from "Assign to", kept in the task's Description as "Assigned to: Sam (BDM)"
+    addTask: (v, subject, due, assignee) => insert(M.task, { ...about(v), [F.task.subject]: subject, [F.task.due]: due, [F.task.status]: 'Not Started',
+      ...(assignee ? { Description: 'Assigned to: ' + assignee.name + ' (' + assignee.role + ')' } : {}) }),
     closeTask: (v, taskId) => update(M.task, { id: taskId, [F.task.status]: 'Completed' }),
     createLead: () => ZOHO.CRM.UI.Record.create({ Entity: 'Leads' }),
     setService: (v, list) => update('Leads', { id: v.contact.id, [v.service.field]: v.service.multi ? list : list[0] || null }),

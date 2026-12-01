@@ -192,6 +192,110 @@ textarea { font: inherit; color: inherit; width: 100%; border: 1px solid #c9d1de
 .add { display: grid; gap: 8px; margin: 0 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); justify-items: start; }
 .add input { width: 100%; }
 .add.task { grid-template-columns: minmax(0, 1fr) 160px auto; align-items: center; }
+/* "Assign to" above the task row; the select keeps the shared input look (border, radius, font, padding, focus) */
+.add.task .assign-to { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.add.task .assign-to select { min-width: 160px; font-weight: 400; }
+.add.task .assign-error { grid-column: 1 / -1; margin: -4px 0 0; color: #c0392b; font-size: 12px; }
+.add.task button.primary:disabled { opacity: .5; cursor: not-allowed; }
+/* Tasks card (Leads): same visual system as Sales by owner. Everything is scoped to .tf-card. */
+section.tf-card { padding: 22px; border: 1px solid #EEF0F6; border-radius: 16px; background: #fff; box-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06); }
+.tf-card, .tf-card * { box-sizing: border-box; }
+/* Header: icon + title + caption on the left, Assign to on the right (180px, over the Add task column) */
+.tf-card .tf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tf-card .tf-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tf-card .tf-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #F5F3FF; color: #6D4AFF; }
+.tf-card .tf-icon svg { width: 18px; height: 18px; padding: 0; background: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tf-card .tf-head h2 { margin: 0; color: #111827; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.tf-card .tf-caption { margin: 2px 0 0; color: #6B7280; font-size: 12px; line-height: 1.3; }
+.tf-card .tf-select { position: relative; flex: none; width: 180px; }
+.tf-card .tf-trigger { display: flex; align-items: center; gap: 4px; width: 100%; height: 36px; padding: 0 10px 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #fff; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.tf-card .tf-trigger:hover { border-color: #D1D5DB; }
+.tf-card .tf-trigger:focus-visible, .tf-card .tf-select.is-open .tf-trigger { outline: none; border-color: #6D4AFF; box-shadow: 0 0 0 3px rgba(109, 74, 255, .15); }
+.tf-card .tf-pre { flex: none; color: #6B7280; }
+.tf-card .tf-value { flex: 1; min-width: 0; overflow: hidden; color: #111827; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.tf-card .tf-value.is-empty { color: #9CA3AF; font-weight: 400; }
+.tf-card .tf-chevron { flex: none; width: 14px; height: 14px; color: #6B7280; transition: transform .15s ease; }
+.tf-card .tf-select.is-open .tf-chevron { transform: rotate(180deg); }
+.tf-card .tf-menu { position: absolute; z-index: 50; top: calc(100% + 6px); right: 0; width: max(100%, 240px); margin: 0; padding: 6px; list-style: none; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(16, 24, 40, .08); }
+.tf-card .tf-menu[hidden] { display: none; }
+.tf-card .tf-menu li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; padding: 6px 10px; border-radius: 8px; cursor: pointer; }
+.tf-card .tf-menu li:hover, .tf-card .tf-menu li.is-active { background: #F5F3FF; }
+.tf-card .tf-opt { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.tf-card .tf-opt b { color: #111827; font-size: 13px; font-weight: 600; }
+.tf-card .tf-opt small { color: #6B7280; font-size: 12px; }
+.tf-card .tf-check { flex: none; width: 16px; height: 16px; color: #6D4AFF; visibility: hidden; }
+.tf-card .tf-menu li[aria-selected="true"] b, .tf-card .tf-menu li[aria-selected="true"] small { color: #6D4AFF; }
+.tf-card .tf-menu li[aria-selected="true"] .tf-check { visibility: visible; }
+/* "Will be assigned to …" */
+.tf-card .tf-preview { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin: 10px 0 0; color: #6B7280; font-size: 12px; }
+.tf-card .tf-preview[hidden] { display: none; }
+.tf-card .tf-preview b { color: #111827; font-weight: 600; }
+.tf-card .tf-preview.is-bad { color: #DC2626; }
+.tf-card .tf-avatar { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #EEEBFF; color: #5B3FD9; font-size: 9px; font-weight: 700; }
+/* Input row: [Task 1fr] [Date 180px] [Add task 180px] */
+.tf-card .add.task.tf-form { display: grid; grid-template-columns: minmax(0, 1fr) 180px 180px; gap: 10px; align-items: center; justify-items: stretch; margin: 16px 0 0; padding: 0; border: 0; }
+.tf-card .tf-form > * { min-width: 0; }
+.tf-card .tf-field { position: relative; display: flex; align-items: center; height: 44px; margin: 0; border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; cursor: text; transition: border-color .15s, box-shadow .15s; }
+.tf-card .tf-field:hover { border-color: #D1D5DB; }
+.tf-card .tf-field:focus-within { border-color: #6D4AFF; box-shadow: 0 0 0 3px rgba(109, 74, 255, .15); }
+.tf-card .tf-field > svg { position: absolute; left: 12px; width: 16px; height: 16px; padding: 0; background: none; color: #9CA3AF; fill: none; stroke: currentColor; stroke-width: 1.8; pointer-events: none; }
+.tf-card .tf-field input { width: 100%; height: 100%; margin: 0; padding: 0 12px 0 36px; border: 0; border-radius: 10px; background: transparent; color: #111827; font: inherit; font-size: 14px; outline: none; box-shadow: none; }
+.tf-card .tf-field input::placeholder { color: #9CA3AF; }
+.tf-card .tf-date-field { cursor: pointer; }
+.tf-card .tf-date-text { padding-left: 36px; color: #111827; font-size: 14px; white-space: nowrap; pointer-events: none; }
+.tf-card .tf-date-text.is-empty { color: #9CA3AF; }
+.tf-card .tf-date-field input { position: absolute; inset: 0; padding: 0; opacity: 0; cursor: pointer; }
+/* The browser's own calendar button covers the whole field (invisible), so any click is a native click that opens
+   the calendar. This works inside Zoho's cross-origin frame, where Chrome and Edge refuse showPicker(). */
+.tf-card .tf-date-field input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.tf-card .tf-date-field > svg, .tf-card .tf-date-text { pointer-events: none; }
+.tf-card .tf-date-clear { position: absolute; z-index: 2; right: 8px; top: 50%; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -11px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #9CA3AF; font-size: 16px; line-height: 1; cursor: pointer; }
+.tf-card .tf-date-clear:hover { background: #F3F4F6; color: #111827; }
+.tf-card .tf-date-clear[hidden] { display: none; }
+/* Keyboard: the native date text shows while the field has keyboard focus, so a date can be typed */
+.tf-card .tf-date-field.is-typing input { opacity: 1; padding-left: 36px; color: #111827; background: #fff; }
+.tf-card .tf-date-field.is-typing .tf-date-text, .tf-card .tf-date-field.is-typing .tf-date-clear { visibility: hidden; }
+.tf-card .tf-form .tf-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; margin: 0; padding: 0 14px; border: 0; border-radius: 10px; background: #6D4AFF; color: #fff; font-size: 14px; font-weight: 600; white-space: nowrap; box-shadow: 0 4px 12px -6px rgba(109, 74, 255, .6); cursor: pointer; transition: background-color .15s, transform .08s; }
+.tf-card .tf-form .tf-add:hover:not(:disabled) { background: #5B3BE6; }
+.tf-card .tf-form .tf-add:active:not(:disabled) { transform: scale(.98); }
+.tf-card .tf-form .tf-add:disabled { opacity: 1; background: #F3F4F6; color: #9CA3AF; box-shadow: none; cursor: not-allowed; }
+.tf-card .tf-plus { font-size: 17px; font-weight: 500; line-height: 1; }
+.tf-card .tf-blocked { margin: 16px 0 0; }
+/* Divider, empty state, rows */
+.tf-card .tf-divider { height: 1px; margin: 20px 0; background: #F1F1F4; }
+.tf-card .tf-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 120px; text-align: center; }
+.tf-card .tf-empty-icon { display: grid; place-items: center; width: 36px; height: 36px; margin-bottom: 6px; border-radius: 50%; background: #F5F3FF; color: #6D4AFF; }
+.tf-card .tf-empty-icon svg { width: 18px; height: 18px; padding: 0; background: none; fill: none; stroke: currentColor; stroke-width: 2; }
+.tf-card .tf-empty b { color: #111827; font-size: 14px; font-weight: 600; }
+.tf-card .tf-empty span:last-child { color: #6B7280; font-size: 13px; }
+.tf-card .tf-list { margin: 0; padding: 0; list-style: none; }
+.tf-card .tf-list li.tf-row { display: flex; align-items: center; gap: 12px; min-height: 56px; margin: 0 -8px; padding: 8px; border: 0; border-radius: 10px; transition: background-color .15s; }
+.tf-card .tf-list li.tf-row + li.tf-row { box-shadow: 0 -1px 0 #F1F1F4; }
+.tf-card .tf-list li.tf-row:hover { background: #F9FAFB; }
+.tf-card .tf-tick { flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1.5px solid #D1D5DB; border-radius: 50%; background: #fff; color: #fff; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.tf-card button.tf-tick:hover { border-color: #6D4AFF; background: #F5F3FF; }
+.tf-card .tf-tick.is-done { border-color: #16A34A; background: #16A34A; cursor: default; }
+.tf-card .tf-tick.is-done svg { width: 12px; height: 12px; }
+.tf-card .tf-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.tf-card .tf-text b { overflow: hidden; color: #111827; font-size: 14px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.tf-card .tf-text small { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; color: #6B7280; font-size: 12px; }
+.tf-card .tf-who { display: inline-flex; align-items: center; gap: 5px; }
+.tf-card .tf-who .tf-avatar { width: 16px; height: 16px; font-size: 8px; }
+.tf-card .tf-role { padding: 1px 7px; border-radius: 999px; background: #F5F3FF; color: #6D4AFF; font-size: 11px; font-weight: 600; }
+.tf-card .tf-dot { color: #D1D5DB; }
+.tf-card .tf-due.is-overdue { color: #DC2626; font-weight: 500; }
+.tf-card .tf-due.is-today { color: #D97706; font-weight: 500; }
+.tf-card .is-closed .tf-text b { color: #9CA3AF; text-decoration: line-through; }
+.tf-card .tf-complete { flex: none; height: 30px; padding: 0 12px; border: 1px solid #E5E7EB; border-radius: 8px; background: #fff; color: #111827; font-size: 12px; font-weight: 500; opacity: 0; transition: opacity .15s; }
+.tf-card .tf-row:hover .tf-complete, .tf-card .tf-complete:focus-visible { opacity: 1; }
+.tf-card .tf-done { flex: none; color: #16A34A; font-size: 12px; font-weight: 500; }
+@media (hover: none) { .tf-card .tf-complete { opacity: 1; } }
+@media (max-width: 640px) {
+  .tf-card .tf-head { flex-wrap: wrap; }
+  .tf-card .tf-select { width: 100%; }
+  .tf-card .tf-preview { justify-content: flex-start; }
+  .tf-card .add.task.tf-form { grid-template-columns: minmax(0, 1fr); }
+}
 .notes li { padding: 11px 0; border-bottom: 1px solid var(--line); }
 .notes li:first-child, .tasks li:first-child { padding-top: 0; }
 .notes li:last-child, .tasks li:last-child { border-bottom: 0; padding-bottom: 0; }
@@ -661,3 +765,22 @@ b, strong, th { font-weight: 600; }
 h1 { font-size: 28px; font-weight: 600; line-height: 1.25; letter-spacing: -.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
 h1:has(.pill) { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
 @media (max-width: 720px) { h1 { font-size: var(--fs-page-title); } }
+
+/* "All lead sources" filter (Leads list): custom dropdown, same style as the Tasks "Assign to". Scoped to .lsf. */
+.lsf { position: relative; grid-column: 1 / -1; min-width: 0; }
+.lsf .lsf-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 36px; margin: 0; padding: 0 10px 0 12px; border: 1px solid #E5E7EB; border-radius: 8px;
+  background: #fff; color: #6B7280; font: inherit; font-size: 13px; text-align: left; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.lsf.has-value .lsf-trigger { color: #111827; font-weight: 600; }
+.lsf .lsf-trigger:hover { border-color: #D1D5DB; }
+.lsf .lsf-trigger:focus-visible, .lsf.is-open .lsf-trigger { outline: none; border-color: #6D4AFF; box-shadow: 0 0 0 3px rgba(109, 74, 255, .15); }
+.lsf .lsf-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lsf .lsf-chevron { flex: none; width: 14px; height: 14px; color: #6B7280; transition: transform .15s ease; }
+.lsf.is-open .lsf-chevron { transform: rotate(180deg); }
+.lsf .lsf-menu { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; right: 0; max-height: 340px; margin: 0; padding: 6px; overflow-y: auto; list-style: none;
+  border: 1px solid #E5E7EB; border-radius: 10px; background: #fff; box-shadow: 0 8px 24px rgba(16, 24, 40, .08); opacity: 1; isolation: isolate; }
+.lsf .lsf-menu[hidden] { display: none; }
+.lsf .lsf-menu li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 8px; background: #fff; color: #111827; font-size: 13px; cursor: pointer; }
+.lsf .lsf-menu li:hover, .lsf .lsf-menu li.is-active { background: #F5F3FF; }
+.lsf .lsf-check { flex: none; width: 15px; height: 15px; color: #6D4AFF; visibility: hidden; }
+.lsf .lsf-menu li[aria-selected="true"] { color: #6D4AFF; font-weight: 600; }
+.lsf .lsf-menu li[aria-selected="true"] .lsf-check { visibility: visible; }

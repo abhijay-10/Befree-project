@@ -133,10 +133,20 @@ test('channels hold confirmed amounts only and add up to the confirmed total', (
   const data = view([won({ Amount: 10, Lead_Source: 'Website' }), won({ Amount: 20, Lead_Source: 'Cold Call' }),
     won({ Amount: 40 }), row({ Amount: 1000, Lead_Source: 'Website' }), row({ Stage: 'Closed Lost', Amount: 500, Lead_Source: 'Website' })]);
   const by = Object.fromEntries(data.attribution.map(r => [r.channel, r.sourced]));
-  assert.equal(by.Website, 10);
+  assert.equal(by['Web Form'], 10);
+  assert.ok(!('Website' in by), 'no separate Website row');
   assert.equal(by['Other / not set'], 60);
   assert.equal(data.attribution.reduce((t, r) => t + r.sourced, 0), data.kpis.confirmedAmount);
   assert.equal(data.marketingKpis.sourcedRevenue, 10); // marketing channels only
+});
+
+test('Web Form: one row for Website, Web Form and every web-form spelling; old "Website" still counted', () => {
+  const data = view([won({ Amount: 10, Lead_Source: 'Website' }), won({ Amount: 20, Lead_Source: 'Web Form' }),
+    won({ Amount: 30, Lead_Source: 'webform' }), won({ Amount: 40, Description: 'Services requested (1): Tax' }), won({ Amount: 5, Lead_Source: 'Email' })]);
+  const rows = data.attribution.filter(r => /^web\s*(site|form)/i.test(r.channel));
+  assert.deepEqual(rows.map(r => [r.channel, r.sourced]), [['Web Form', 100]]);
+  assert.equal(data.attribution.find(r => r.channel === 'Email').sourced, 5, 'other sources unchanged');
+  assert.equal(data.attribution.reduce((t, r) => t + r.sourced, 0), data.kpis.confirmedAmount, 'total unchanged');
 });
 
 /* ---------- at-risk ---------- */

@@ -126,6 +126,12 @@
 
   // Won (in the period) and open money per deal owner
   function renderOwners(data, state) {
+    // The Won, Open and leads totals split across the sales owners (sales-owners-split.js)
+    if (window.SalesOwners && window.SalesOwners.renderCard) {
+      const split = reportCard("Sales by owner", "Won: " + App.periodText(state.range) + " · Open: deals open today · Leads target: " +
+        window.SalesOwners.LEADS_TARGET_PER_OWNER + " per owner / month · " + countryLabel(state), data.unavailable);
+      return window.SalesOwners.renderCard(split, data, state);
+    }
     const card = reportCard("Sales by owner", "Won: won date in " + App.periodText(state.range) + " · Open: deals open today · " + countryLabel(state), data.unavailable);
     const rows = data.salesByOwner.slice(0, 8);
     const max = Math.max.apply(null, [1].concat(rows.map(function (r) { return r.won + r.open; })));

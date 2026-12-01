@@ -1,0 +1,76 @@
+string standalone.lead_source_web_form(string mode)
+{
+	// One-time migration: Lead Source "Website" becomes "Web Form" on Leads and Deals.
+	// 1. First add "Web Form" to the Lead Source pick list of Leads and Deals (Setup > Modules and Fields).
+	// 2. Run with mode = "dry_run": nothing is changed, it only counts the records that would change.
+	// 3. Run with mode = "apply": updates those records and reports how many were saved.
+	// The widgets already count "Website" as "Web Form", so the numbers are the same before and after.
+	apply = ifnull(mode,"").trim().equalsIgnoreCase("apply");
+	modules = {"Leads","Deals"};
+	pages = {"1","2","3","4","5","6","7","8","9","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25"};
+	result = Map();
+	if(apply)
+	{
+		result.put("mode","apply");
+	}
+	else
+	{
+		result.put("mode","dry_run");
+	}
+	for each  module in modules
+	{
+		ids = List();
+		done = false;
+		for each  page in pages
+		{
+			if(!done)
+			{
+				rows = zoho.crm.searchRecords(module,"(Lead_Source:equals:Website)",page.toLong(),200);
+				if(rows == null || rows.size() == 0)
+				{
+					done = true;
+				}
+				else
+				{
+					for each  r in rows
+					{
+						if(r.get("id") != null)
+						{
+							ids.add(r.get("id"));
+						}
+					}
+					if(rows.size() < 200)
+					{
+						done = true;
+					}
+				}
+			}
+		}
+		counts = Map();
+		counts.put("will_change",ids.size());
+		if(apply)
+		{
+			saved = 0;
+			failed = List();
+			data = Map();
+			data.put("Lead_Source","Web Form");
+			for each  id in ids
+			{
+				resp = zoho.crm.updateRecord(module,id,data);
+				if(resp != null && resp.get("id") != null)
+				{
+					saved = saved + 1;
+				}
+				else
+				{
+					failed.add(id);
+				}
+			}
+			counts.put("saved",saved);
+			counts.put("failed",failed);
+		}
+		result.put(module,counts);
+	}
+	info result;
+	return result.toString();
+}

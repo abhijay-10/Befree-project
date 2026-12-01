@@ -71,7 +71,7 @@ window.Data = (function () {
 
   // Last entry collects confirmed amounts whose source matches no channel, so the channels add up to the total.
   const OTHER_CHANNEL = "Other / not set";
-  const CHANNELS = ["Email", "Webinars", "Events", "LinkedIn Organic", "LinkedIn Ads", "Google Ads", "Website", "Social Media", OTHER_CHANNEL];
+  const CHANNELS = ["Email", "Webinars", "Events", "LinkedIn Organic", "LinkedIn Ads", "Google Ads", "Web Form", "Social Media", OTHER_CHANNEL];
 
   /* ================= Helpers ================= */
 
@@ -136,7 +136,7 @@ window.Data = (function () {
 
   const SLA_MINUTES = 60;
   const STUCK_DAYS = 30;
-  const LEAD_SOURCES = ["Website", "Google Ads", "LinkedIn Ads", "Email", "Webinars", "Events"];
+  const LEAD_SOURCES = ["Web Form", "Google Ads", "LinkedIn Ads", "Email", "Webinars", "Events"];
 
   /* ================= Added cards: calculations ================= */
 
@@ -383,7 +383,7 @@ window.Data = (function () {
       leads: fresh ? fresh.length : null,
       mktLeads: marketingLeads ? marketingLeads.length : null,
       mktMoved: marketingLeads ? marketingLeads.filter(function (l) { return l.toDeal; }).length : null,
-      webLeads: fresh ? fresh.filter(function (l) { return channelOf(l) === "Website"; }).length : null,
+      webLeads: fresh ? fresh.filter(function (l) { return channelOf(l) === "Web Form"; }).length : null,
       byChannel: CHANNELS.map(function (c) {
         const mine = (fresh || []).filter(function (l) { return channelOf(l) === c; });
         return { channel: c, leads: mine.length, moved: mine.filter(function (l) { return l.toDeal; }).length,
@@ -935,7 +935,7 @@ window.Data = (function () {
   const CHANNEL_ALIASES = {
     "webinar": "Webinars", "event": "Events", "trade show": "Events", "conference": "Events",
     "linkedin": "LinkedIn Organic", "linkedin ad": "LinkedIn Ads", "google adwords": "Google Ads", "adwords": "Google Ads",
-    "web site": "Website", "web form": "Website", "webform": "Website", "web download": "Website", "facebook": "Social Media", "twitter": "Social Media"
+    "website": "Web Form", "web site": "Web Form", "webform": "Web Form", "web download": "Web Form", "facebook": "Social Media", "twitter": "Social Media"
   };
   const MQL_STATUSES = ["mql", "marketing qualified", "sql", "sales qualified"]; // TODO: Lead_Status values
   const SQL_STATUSES = ["sql", "sales qualified"];
@@ -983,15 +983,15 @@ window.Data = (function () {
   function channelName(v) {
     const key = String(v || "").trim().toLowerCase();
     if (!key) return null;
-    // Any web form spelling ("Web Form", "Web-form", "Website Form") is the Website channel
-    if (/^web\s*-?\s*(site\s*)?forms?$/.test(key)) return "Website";
+    // Any web form spelling ("Web Form", "Web-form", "Website Form") is the Web Form channel
+    if (/^web\s*-?\s*(site\s*)?forms?$/.test(key)) return "Web Form";
     return CHANNELS.find(function (c) { return c.toLowerCase() === key; }) || CHANNEL_ALIASES[key] || null;
   }
   // A record from the website enquiry form, even when its Lead Source is empty or another value
   const WEB_ENQUIRY = /services?\s+requested\s*(?:\(\d+\))?\s*:/i;
   const fromWebForm = function (r) { return WEB_ENQUIRY.test(String((r && r.Description) || "")); };
   function sourceOf(r) {
-    return channelName(r.Lead_Source) || (fromWebForm(r) ? "Website" : null);
+    return channelName(r.Lead_Source) || (fromWebForm(r) ? "Web Form" : null);
   }
   function countryCode(v) {
     const key = String(v || "").trim().toLowerCase();
@@ -1199,7 +1199,7 @@ window.Data = (function () {
     const leadSource = new Map();
     (leads || []).forEach(function (l) { if (l.detail && l.detail.deal) leadSource.set(l.detail.deal, sourceOf(l)); });
     deals.forEach(function (d) {
-      d.source = channelName(d.leadSource) || (d.webForm ? "Website" : null) || leadSource.get(d.id) ||
+      d.source = channelName(d.leadSource) || (d.webForm ? "Web Form" : null) || leadSource.get(d.id) ||
         channelName(campaignType.get(d.campaignId)) || OTHER_CHANNEL;
       d.channels = Array.from(new Set((touches.get(d.contactId) || []).filter(function (t) {
         const age = (d.created - t.date) / 864e5;
@@ -1333,7 +1333,7 @@ window.Data = (function () {
     const status = function (list) {
       return function (r) { return list.indexOf(String(r[FIELDS.lead.status] || "").toLowerCase()) !== -1; };
     };
-    const fromWeb = function (r) { return sourceOf(r) === "Website"; };
+    const fromWeb = function (r) { return sourceOf(r) === "Web Form"; };
     const sourcedDeals = deals.filter(function (d) { return d.created && within(d.created, since, until) && d.source !== OTHER_CHANNEL; });
 
     function windowMetrics(from, to) {

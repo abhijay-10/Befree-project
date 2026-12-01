@@ -87,7 +87,11 @@
     // R4
     outcomes: ['Accepted', 'Rejected', 'No-show'],
     maxReschedules: 2,
-    rejectReasons: ['Not a fit', 'No need', 'Wrong contact', 'Other'] // R9 PLACEHOLDER
+    rejectReasons: ['Not a fit', 'No need', 'Wrong contact', 'Other'], // R9 PLACEHOLDER
+
+    // Lead sources, in this order, for the "All lead sources" filter (the same channels as the Admin widget).
+    // Old leads saved as "Website" are shown as "Web Form".
+    LEAD_SOURCES: ['Email', 'Webinars', 'Events', 'LinkedIn Organic', 'LinkedIn Ads', 'Google Ads', 'Web Form', 'Social Media']
   };
   if (typeof module !== 'undefined') module.exports = C; else root.BefreeConfig = C;
 })(this);
