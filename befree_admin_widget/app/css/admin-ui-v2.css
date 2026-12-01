@@ -180,6 +180,10 @@ body.v2-page .content::after { top: 40%; right: -180px; background: rgba(236, 72
 .admin-v2 .ov-toggle:has(> button:nth-child(2):last-child[aria-pressed="true"])::before { transform: translateX(100%); }
 .admin-v2 .ov-toggle:has(> button:nth-child(2):last-child) > button { background: transparent !important; text-align: center; font-weight: 500; }
 .admin-v2 .ov-toggle:has(> button:nth-child(2):last-child) > button[aria-pressed="true"] { color: var(--v2-ink); }
+/* Won only / Won + Open on the cards: the same pill as the Marketing switch, green-to-blue when Won + Open is chosen */
+.admin-v2 .ov-toggle.opt-switch:not(.is-compact):has(> button:nth-child(2):last-child), .admin-v2 .ov-toggle.opt-switch:not(.is-compact):has(> button:nth-child(2):last-child)::before { border-radius: 999px; }
+.admin-v2 .ov-toggle.opt-switch:not(.is-compact):has(> button:nth-child(2):last-child[aria-pressed="true"])::before { background: linear-gradient(90deg, #16A06B, #2352E5); }
+.admin-v2 .ov-toggle.opt-switch:not(.is-compact):has(> button:nth-child(2):last-child) > button:last-child[aria-pressed="true"] { color: #fff; font-weight: 600; }
 /* Marketing KPI cards: the compact switch beside the value keeps each button's own width; the pressed one is filled */
 .admin-v2 .mk-kpi .ov-toggle.opt-switch.is-compact { grid-template-columns: auto auto; border-radius: 999px; }
 .admin-v2 .mk-kpi .ov-toggle.opt-switch.is-compact::before { display: none; }
